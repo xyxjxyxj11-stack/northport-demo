@@ -1,0 +1,11 @@
+node_modules/
+qa/
+.data/
+build/
+public/
+*.log
+.env*
+game/project.private.config.json
+art/*.png
+北港纪元.html
+*.zip

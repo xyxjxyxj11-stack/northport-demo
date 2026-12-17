@@ -1,0 +1,25 @@
+{
+  "name": "northport-ial",
+  "version": "3.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "build": "node tools/build.js",
+    "pages": "node tools/build.js && node tools/pages.cjs",
+    "package": "node tools/build.js && node tools/package.cjs",
+    "test:browser": "node tools/flow.cjs && node tools/online.cjs && node tools/wx-check.cjs",
+    "test:play": "node tools/playthrough.cjs",
+    "test:3d": "node tools/scene-check.cjs && node tools/dynamic-check.cjs",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
