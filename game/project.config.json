@@ -1,0 +1,15 @@
+{
+  "description": "北港纪元 3D · Edexcel IAL 海上策略对战",
+  "compileType": "game",
+  "appid": "touristappid",
+  "projectname": "Northport-IAL",
+  "setting": {
+    "es6": true,
+    "minified": true,
+    "urlCheck": true,
+    "postcss": false
+  },
+  "packOptions": {
+    "ignore": []
+  }
+}
