@@ -1,0 +1,347 @@
+'use strict';
+// All time on this map is effective match time. A host advances the simulation
+// in fixed 200ms steps, whether it is a phone with a bot or a room server.
+const STEP=.2, NORMAL=900, EXTRA=180, END=NORMAL+EXTRA;
+const VERSION='northport.1.3',QUICK_TIME=180,QUICK_GOAL=100;
+const PORTS=[
+ {name:'蔚蓝港',x:.115,y:.53,tile:0,type:'base',benefit:'蓝方主港'},
+ {name:'赤霞港',x:.885,y:.47,tile:1,type:'base',benefit:'橙方主港'},
+ {name:'北港',x:.451,y:.176,tile:3,type:'key',benefit:'舰队航速 +18%'},
+ {name:'星盘岛',x:.500,y:.500,tile:4,type:'key',benefit:'研究速度 +25%'},
+ {name:'金穗岛',x:.549,y:.824,tile:2,type:'key',benefit:'木材 +0.8/秒'},
+ {name:'西市',x:.270,y:.845,tile:5,type:'market',benefit:'金币 +1/秒 · 控制商路'},
+ {name:'东市',x:.730,y:.155,tile:5,type:'market',benefit:'金币 +1/秒 · 控制商路'}
+];
+// Quick play has one objective. Both sides have identical distances to
+// the lighthouse and mirrored distances to the two southern islands.
+const QUICK_PORTS=PORTS.slice(0,5).map((v,i)=>({...v,x:[.115,.885,.5,.34,.66][i],y:[.436,.436,.21,.707,.707][i]}));
+const nodes=g=>g.quick?QUICK_PORTS:PORTS;
+const NAMES=['蔚蓝','赤霞'],FLEET=['先锋队','旗舰队','巡航队','远航队'];
+const ROUTES=['主港','领土','贸易','科技'];
+const METHODS=['驻守敌方主港 30 秒','累计控点 4 分钟','交付 600 单位货物','完成星港启航'];
+const BUILDS=[
+ {name:'造船坞',desc:['增加第三支舰队','增加第四支舰队'],cost:[[125,65,22],[235,140,36]],icon:'ship'},
+ {name:'采木场',desc:['每秒多产 0.8 木材','每秒再产 0.8 木材'],cost:[[85,20,15],[125,60,26]],icon:'wood'},
+ {name:'商会',desc:['自动出货，开启贸易路线','商船每趟节省 22 秒'],cost:[[110,65,28],[225,115,46]],icon:'cash'},
+ {name:'研究院',desc:['开启星港科技，自动研究首项','所有研究速度 +20%'],cost:[[120,55,22],[250,155,45]],icon:'star'},
+ {name:'修船厂',desc:['返航整备时间缩短 8 秒','非争夺时，舰队恢复加快'],cost:[[160,80,32],[190,120,35]],icon:'repair'},
+ {name:'星港',desc:['五项研究完毕后，在一座据点供能 90 秒'],cost:[[340,210,45]],icon:'rocket'}
+];
+const TECH=[
+ {name:'海风帆装',desc:'全队航速 +15%',gold:0,wood:0,time:80},
+ {name:'船体加固',desc:'争夺时消耗士气减少 15%',gold:90,wood:40,time:98},
+ {name:'复式账簿',desc:'金币与木材产量提高 20%',gold:145,wood:65,time:112},
+ {name:'星图测绘',desc:'占领中立与敌方据点更快',gold:180,wood:90,time:118},
+ {name:'天穹引擎',desc:'解锁星港建造与科技胜利',gold:225,wood:135,time:130}
+];
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),other=p=>1-p;
+const dist=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*.57);
+const valid=(x,len)=>Number.isInteger(x)&&x>=0&&x<len;
+function rnd(g){g.rng=(Math.imul(g.rng,1664525)+1013904223)>>>0;return g.rng/4294967296}
+function team(side){
+ return {gold:260,wood:135,b:[0,0,0,0,0,0],build:null,tech:0,res:null,delivered:0,trade:0,
+  market:5+side,hold:0,siege:0,bestSiege:0,launch:0,boostUntil:0,boostReady:0,
+  challenges:0,correct:0,flotsam:0,moves:0,captures:0,retreats:0,totalGold:0,totalWood:0,
+  spent:0,deliveryValue:0,income:[1.12,.6],block:false};
+}
+function addShip(g,p){
+ const k=g.ships.filter(s=>s.p===p).length;
+ const n={p,k,x:nodes(g)[p].x,y:nodes(g)[p].y,at:p,dest:p,hp:100,back:0,face:p===0?1:-1};
+ g.ships.push(n);return n;
+}
+function event(g,kind,p,msg,node=-1){
+ g.log.push({id:++g.serial,t:g.t,kind,p,msg,node});
+ if(g.log.length>16)g.log.shift();
+}
+function create(seed=1,ai=1,quick=false){
+ let g={v:VERSION,quick:!!quick,seed:seed>>>0,rng:seed>>>0,tick:0,t:0,players:[team(0),team(1)],ships:[],ports:(quick?QUICK_PORTS:PORTS).map((_,i)=>({owner:i<2?i:-1,cap:0,by:-1,force:[0,0]})),
+  ai,brain:{next:ai===0?10:4,style:seed%3,order:0},supply:{node:2+(seed%3),end:60},log:[],serial:0,end:null};
+ for(let p of [0,1]){addShip(g,p);addShip(g,p);if(quick)g.players[p].build={i:0,full:36,left:36}}
+ if(quick){g.supply={node:-1,end:QUICK_TIME+1};g.brain.next=[9,5,3][ai]||0}
+ event(g,'start',-1,'季风起航 · 先派一队占领据点');
+ return g;
+}
+function count(g,p){return g.ports.slice(2,5).filter(n=>n.owner===p).length}
+function mines(g,p){return g.ships.filter(s=>s.p===p)}
+function docked(g,p,node){return g.ships.filter(s=>s.p===p&&s.at===node&&s.back<=0)}
+function closest(g,p,target){
+ let candidates=mines(g,p).filter(s=>s.back<=0&&s.at!==target&&s.at!==-1&&s.hp>=18&&g.ports[s.at].force[1-p]===0);
+ candidates.sort((a,b)=>(g.quick?(a.at===p?-1:0)-(b.at===p?-1:0):0)||dist(a,nodes(g)[target])-dist(b,nodes(g)[target])||a.k-b.k);
+ return candidates.length?candidates[0].k:-1;
+}
+function price(g,p,i){return BUILDS[i]&&BUILDS[i].cost[g.players[p].b[i]]}
+function canBuild(g,p,i){
+ const a=g.players[p],c=price(g,p,i);
+ if(!c)return '已达最高级';
+ if(i===5&&a.tech<5)return '先完成 5 项研究';
+ if(a.build)return '建设队正在忙碌';
+ if(a.gold<c[0]||a.wood<c[1])return '资源不足';
+ return '';
+}
+function spend(a,gold,wood){a.gold-=gold;a.wood-=wood;a.spent+=gold}
+function canStudy(g,p){
+ const a=g.players[p],z=TECH[a.tech];
+ if(!a.b[3])return '请先建造研究院';
+ if(!z)return '科技已全部完成';
+ if(a.res)return '研究进行中';
+ if(a.gold<z.gold||a.wood<z.wood)return '资源不足';
+ return '';
+}
+// Actions return errors instead of mutating the state on illegal commands.
+function issue(g,p,m){
+ if(g.end)return '对局已结束';
+ if(!valid(p,2)||!m||typeof m!=='object')return '无效指令';
+ const a=g.players[p];
+ if(g.quick&&!['move','boost','surrender'].includes(m.kind))return '快局由港口自动建设';
+ switch(m.kind){
+  case 'move':{
+   if(g.quick&&m.to===1-p)return '快局只争夺中间三座岛';
+   if(!valid(m.to,nodes(g).length)||!(m.k===-1||valid(m.k,4)))return '请指定舰队和海岛';
+   const k=m.k===-1?closest(g,p,m.to):m.k;
+   const s=g.ships.find(f=>f.p===p&&f.k===k);
+   if(!s)return '暂无空闲舰队，请手动选队改道';
+   if(s.back>0)return '正在母港整备';
+   if(s.dest===m.to)return s.at===m.to?'已驻守此处':'正在前往此处';
+   s.dest=m.to;s.at=-1;s.face=nodes(g)[m.to].x>=s.x?1:-1;a.moves++;
+   event(g,'move',p,FLEET[k]+'驶向'+PORTS[m.to].name,m.to);return '';
+  }
+  case 'build':{
+   if(!valid(m.i,BUILDS.length))return '无效建筑';
+   const err=canBuild(g,p,m.i);if(err)return err;
+   const c=price(g,p,m.i);spend(a,c[0],c[1]);a.build={i:m.i,left:c[2],full:c[2]};
+   event(g,'building',p,'开工 · '+BUILDS[m.i].name,p);return '';
+  }
+  case 'research':{
+   const err=canStudy(g,p);if(err)return err;
+   const z=TECH[a.tech];spend(a,z.gold,z.wood);a.res={left:z.time,full:z.time};
+   event(g,'research',p,'开始研究 · '+z.name,p);return '';
+  }
+  case 'route':{
+   if(!a.b[2])return '请先建造商会';
+   if(m.to!==5&&m.to!==6)return '请选择集市';
+   if(m.to===a.market)return '正在使用这条商路';
+   a.market=m.to;a.trade=Math.max(0,a.trade-.15);event(g,'route',p,'商船改道至'+PORTS[m.to].name,m.to);return '';
+  }
+  case 'boost':{
+   if(g.t<a.boostReady)return '顺风正在恢复';
+   a.boostReady=g.t+(g.quick?42:70);a.boostUntil=g.t+(g.quick?10:14);
+   for(const s of mines(g,p))if(!s.back)s.hp=Math.min(100,s.hp+18);
+   event(g,'boost',p,'顺风 · 全队恢复士气并加速 '+(g.quick?10:14)+' 秒',p);return '';
+  }
+  case 'surrender':finish(g,1-p,'对方撤离',-1);return '';
+  default:return '无效指令';
+ }
+}
+// Only an authoritative question check calls this, never a network command.
+function challenge(g,p,slot,ok){
+ const a=g.players[p];
+ if(g.end||slot!==a.challenges||slot>=4)return null;
+ a.challenges++;
+ if(!ok)return {reward:'',slot};
+ a.correct++;
+ let reward;
+ if(g.quick){
+  const work=a.build||a.res;
+  if(work&&work.left>=1){
+   const seconds=Math.min(Math.floor(work.left+.0001),Math.floor(work.full*.1),6);
+   work.left-=seconds;reward=(a.build?'新船提前 ':'科研提前 ')+seconds+' 秒'
+  }else{
+   a.boostUntil=Math.max(a.boostUntil,g.t)+5;reward='顺风 +5 秒';
+  }
+ }else if(a.res&&a.res.left>=1){
+  const seconds=Math.min(6,a.res.full*.1,a.res.left);a.res.left-=seconds;reward='研究加速 '+seconds.toFixed(seconds%1?1:0)+' 秒';
+ }else{a.gold+=45;reward='金币 +45'}
+ event(g,'reward',p,'挑战成功 · '+reward);return {reward,slot};
+}
+function income(g,p,dt){
+ const a=g.players[p],r=g.ports,plus=a.tech>=3?1.2:1;
+ const gold=(1.12+Number(r[5].owner===p)+Number(r[6].owner===p))*plus;
+ const wood=(.6+.8*a.b[1]+.8*Number(r[4].owner===p))*plus;
+ a.income=[gold,wood];a.gold+=gold*dt;a.wood+=wood*dt;a.totalGold+=gold*dt;a.totalWood+=wood*dt;
+ if(a.build&&(a.build.left-=dt)<1e-6){
+  const i=a.build.i;a.build=null;a.b[i]++;
+  event(g,'built',p,BUILDS[i].name+' · '+(a.b[i]===1?'建成':'升级完成'),p);
+  if(i===0)addShip(g,p);
+  if(i===3&&!a.tech&&!a.res)issue(g,p,{kind:'research'});
+ }
+ if(a.res&&(a.res.left-=dt*(1+(r[3].owner===p?.25:0)+(a.b[3]>=2?.2:0)))<1e-6){
+  event(g,'learn',p,TECH[a.tech].name+'研究完成',p);a.tech++;a.res=null;
+ }
+ if(a.b[2]){
+  a.block=r[a.market].owner===1-p;
+  if(a.block)a.trade=Math.max(0,a.trade-dt*.001);
+  else if(a.delivered<500||g.t>=720)a.trade+=dt/(a.b[2]===2?83:105);
+  else a.trade=Math.min(.99,a.trade+dt/(a.b[2]===2?83:105));
+  if(a.trade>=1-1e-8){
+   a.trade=0;a.delivered+=100;a.gold+=85;a.deliveryValue+=85;
+   event(g,'cash',p,NAMES[p]+'商船抵达 · '+a.delivered+'/600',a.market);
+  }
+ }
+ if(a.b[5]&&count(g,p)>=1)a.launch=Math.min(90,a.launch+dt);
+ if(g.t>480&&count(g,p)>=2)a.hold=Math.min(240,a.hold+dt);
+}
+function navigate(g,dt){
+ for(const s of g.ships){
+  const a=g.players[s.p];
+  if(s.back>0){s.back=Math.max(0,s.back-dt);if(!s.back){s.hp=100;s.at=s.p;event(g,'ready',s.p,FLEET[s.k]+'整备完毕',s.p)}continue}
+  if(s.at<0){
+   const v=nodes(g)[s.dest],d=dist(s,v);
+   const step=dt*(g.quick?.043:s.k%2===0?.029:.023)*(a.tech>=1?1.15:1)*(!g.quick&&g.ports[2].owner===s.p?1.18:1)*(g.t<a.boostUntil?1.7:1);
+   if(d<=step){s.at=s.dest;s.x=v.x;s.y=v.y}
+   else{s.x+=(v.x-s.x)*step/d;s.y+=(v.y-s.y)*step/d}
+  }
+ }
+}
+function resolvePort(g,i,dt){
+ const n=g.ports[i],fleets=[docked(g,0,i),docked(g,1,i)];
+ const force=fleets.map((list,p)=>list.reduce((sum,s)=>sum+(s.k%2===1?1.24:1)*(g.t<g.players[p].boostUntil?1.14:1),0));
+ n.force=force;
+ for(let p=0;p<2;p++){
+  const a=g.players[p];
+  for(const s of fleets[p]){
+   if(force[1-p]>0){
+    const drain=force[1-p]*4.15/fleets[p].length*(a.tech>=2?.85:1)*(i===p?.67:1);
+    s.hp-=dt*drain;
+    if(s.hp<=0){s.hp=0;s.at=-2;s.dest=p;s.back=g.quick?10:a.b[4]?14:22;s.x=nodes(g)[p].x;s.y=nodes(g)[p].y;
+     a.retreats++;event(g,'retreat',p,FLEET[s.k]+'士气耗尽，返回整备',i)}
+   }else if(i===p||n.owner===p){
+    s.hp=Math.min(100,s.hp+dt*((i===p?3.8:1.5)+(a.b[4]===2?2.5:0)));
+   }
+  }
+ }
+ const alone=force[0]&&!force[1]?0:force[1]&&!force[0]?1:-1;
+ if(i<2){
+  const atk=g.players[1-i];
+  atk.siege=alone===1-i&&g.t>600?Math.min(30,atk.siege+dt):0;
+  atk.bestSiege=Math.max(atk.siege,atk.bestSiege);return;
+ }
+ if(alone!==-1&&n.owner!==alone){
+  if(n.by!==alone){n.by=alone;n.cap=0}
+  n.cap+=dt*(g.players[alone].tech>=4?1.4:1)*Math.min(1.65,force[alone])/(g.quick?n.owner<0?4.6:6.6:n.owner<0?7:10);
+  if(n.cap>=1-1e-7){n.owner=alone;n.cap=0;n.by=-1;g.players[alone].captures++;
+   event(g,'capture',alone,NAMES[alone]+'占领'+PORTS[i].name,i)}
+ }else if(alone===n.owner||alone===-1&&!force[0]&&!force[1]){
+  n.cap=Math.max(0,n.cap-dt/4);if(!n.cap)n.by=-1;
+ }
+}
+function measures(g,p){
+ const a=g.players[p];
+ if(g.quick)return [0,a.hold*100/QUICK_GOAL,0,0];
+ const r=a.res?1-clamp(a.res.left/a.res.full,0,1):0;
+ const pad=a.b[5]?1:a.build&&a.build.i===5?1-a.build.left/a.build.full:0;
+ return [a.bestSiege/30,a.hold/240,a.delivered/600,(a.tech+r+pad+a.launch/90)/7].map(n=>clamp(n*100,0,100));
+}
+function weighted(vals){return vals.slice().sort((a,b)=>b-a).reduce((s,v,i)=>s+v*(4-i)/10,0)}
+function score(g,p){return g.quick?g.players[p].hold:weighted(measures(g,p))}
+function who(a){
+ return [a.siege>=30-1e-7,a.hold>=240-1e-7,a.delivered>=600,a.launch>=90-1e-7].indexOf(true)
+}
+function finish(g,w,reason,route){
+ if(g.end)return;
+ g.end={w,reason,route,score:[score(g,0),score(g,1)],parts:[measures(g,0),measures(g,1)],at:g.t};
+}
+function judge(g){
+ if(g.quick){
+  const a=g.players[0].hold,b=g.players[1].hold;
+  if(g.t>=QUICK_TIME||Math.max(a,b)>=QUICK_GOAL-1e-7)
+   finish(g,Math.abs(a-b)<.00001?-1:a>b?0:1,g.t>=QUICK_TIME?'时间到 · 比较控岛时长':'控岛累计 100 秒',1);
+  return
+ }
+ let l=who(g.players[0]),r=who(g.players[1]);
+ if(l>=0&&r>=0)return finish(g,-1,'双方同时达成目标',-1);
+ if(l>=0||r>=0){const route=l>=0?l:r;return finish(g,l>=0?0:1,METHODS[route],route)}
+ if(g.tick>=END*5){let d=score(g,0)-score(g,1);finish(g,Math.abs(d)<1e-7?-1:d>0?0:1,'加时 · 强项加权',-1)}
+}
+function aiAct(g,p=1,level=g.ai,brain=g.brain){
+ const a=g.players[p],b=g.players[1-p],us=mines(g,p),enemy=mines(g,1-p),r=g.ports;
+ const isTrade=brain.style===1,isStudy=brain.style===2;
+ brain.next=g.t+[12,7.5,5][level]+rnd(g)*[6,3,2][level];
+ brain.order++;
+ if(!a.build){
+  const actions=isTrade?[2,0,1,3,2,0,4,3,1,4]:isStudy?[3,1,0,3,2,0,4,2,1,4]:[0,1,2,3,0,4,2,3,1,4];
+  let levels=[0,0,0,0,0];let choice=a.tech===5&&!a.b[5]?5:actions.find(i=>a.b[i]<++levels[i]);
+  if(choice!==undefined)issue(g,p,{kind:'build',i:choice});
+ }
+ if(!(isTrade&&a.b[2]<2&&a.gold<300))issue(g,p,{kind:'research'});
+ if(a.block&&r[11-a.market].owner!==1-p)issue(g,p,{kind:'route',to:11-a.market});
+ const inc=node=>enemy.filter(s=>s.dest===node&&!s.back).length;
+ const here=node=>us.filter(s=>s.dest===node&&!s.back).length;
+ const total=us.filter(s=>!s.back).length;
+ let ranked=[];
+ for(let i=0;i<7;i++){
+  let val=0;
+  if(i===p){if(g.t>555&&inc(i))val=19+inc(i)*3;else continue}
+  else if(i===1-p){if(g.t<588||level===0)continue;val=brain.style===0?9:4;if(a.siege>0)val+=6}
+  else if(i<5){val=7+(i===3&&isStudy?3:0)+(r[i].owner===p?-5:1)+(g.supply.node===i&&g.supply.end-g.t<35?2:0);
+   if(g.t>445&&count(g,1-p)>=2)val+=4;if(a.b[5]&&!count(g,p))val+=4;
+  }else{val=(a.market===i?(a.block?14:(isTrade?7:4)):(b.delivered>=400?13:4))+(r[i].owner===p?-4:0);if(g.t>620&&a.delivered>=400&&i===a.market)val+=4}
+  if(here(i)&&here(i)>inc(i))continue;
+  if(inc(i)>total&&i!==p)continue;
+  val+=rnd(g)*3;
+  ranked.push({i,val});
+ }
+ ranked.sort((x,y)=>y.val-x.val);
+ if(g.t>=a.boostReady&&(us.some(s=>s.hp<64)||a.siege>0))issue(g,p,{kind:'boost'});
+ if(!ranked.length||level===0&&rnd(g)<.29)return;
+ let target=ranked[0].i;
+ const candidates=us.filter(s=>!s.back&&s.dest!==target&&(s.at>=0||target===p)&&s.hp>20).map(s=>{
+  let cost=dist(s,PORTS[target])+(100-s.hp)*.006;
+  if(s.at===p&&g.t>590&&inc(p))cost+=10;
+  if(s.at>=2&&here(s.at)===1){if(inc(s.at))cost+=4;if(r[s.at].owner!==p)cost+=3;else cost+=.45}
+  return {s,cost};
+ }).sort((a,b)=>a.cost-b.cost);
+ if(candidates.length&&(candidates[0].cost<2.9||ranked[0].val>14))issue(g,p,{kind:'move',k:candidates[0].s.k,to:target});
+}
+function quickStep(g){
+ const a=g.players[1],d=g.brain;
+ if(g.ai>=0&&g.t>=d.next){
+  const skill=g.ai,friends=mines(g,1),rivals=mines(g,0);
+  const at=(list,t)=>list.filter(s=>!s.back&&s.dest===t).length;
+  d.next=g.t+[12,8,5][skill]+rnd(g)*[6,3,2][skill];
+  const dests=[2,3,4].map(i=>{
+   const own=g.ports[i].owner===1,us=at(friends,i),them=at(rivals,i);
+   const val=(own?0:3)+(i===4?.65:0)-us*2+(them>us?skill:0)+rnd(g)*1.4;
+   return {i,val}
+  }).sort((x,y)=>y.val-x.val);
+  let to=dests[0].i;
+  let choices=friends.filter(s=>s.at>=0&&s.hp>24&&s.dest!==to&&(!at(rivals,s.at)||at(friends,s.at)>1));
+  choices.sort((s,t)=>(s.at===1?-3:0)-(t.at===1?-3:0)+dist(s,QUICK_PORTS[to])-dist(t,QUICK_PORTS[to]));
+  if(choices.length&&dests[0].val>.1)issue(g,1,{kind:'move',k:choices[0].k,to});
+  if(skill>0&&g.t>=a.boostReady&&friends.some(s=>s.hp<(skill===1?50:76)))issue(g,1,{kind:'boost'})
+ }
+ navigate(g,STEP);
+ for(let i=0;i<5;i++)resolvePort(g,i,STEP);
+ for(let p=0;p<2;p++){
+  const m=g.players[p];
+  if(m.build&&(m.build.left-=STEP)<1e-6){
+   m.build=null;m.b[0]=1;addShip(g,p);
+   m.res={left:52,full:52};
+   event(g,'built',p,'新船到港 · 第三队可以出发了',p)
+  }else if(m.res&&(m.res.left-=STEP)<1e-6){
+   m.tech++;m.res=m.tech===1?{left:54,full:54}:null;
+   event(g,'learn',p,m.tech===1?'风帆升级 · 全队航速提升':'船体升级 · 全队更耐久',p)
+  }
+  if(count(g,p)>=2)m.hold=Math.min(QUICK_GOAL,Math.round((m.hold+STEP)*5)/5);
+ }
+ judge(g)
+}
+function step(g){
+ if(g.end)return;
+ g.t=++g.tick/5;
+ if(g.quick){quickStep(g);return}
+ if(g.ai>=0&&g.t>=g.brain.next)aiAct(g);
+ navigate(g,STEP);
+ for(let i=0;i<7;i++)resolvePort(g,i,STEP);
+ for(let p=0;p<2;p++)income(g,p,STEP);
+ if(g.t>=g.supply.end){
+  const i=g.supply.node,p=g.ports[i].owner;
+  if(p>=0){const a=g.players[p];a.gold+=55;a.wood+=35;a.flotsam++;event(g,'supply',p,NAMES[p]+'获物资 · 55 金币 / 35 木材',i)}
+  g.supply={node:2+((i-2+1+Math.floor(rnd(g)*2))%3),end:g.t+85};
+ }
+ if(g.t===480)event(g,'phase',-1,'领土计时开启 · 同时控制两个据点');
+ if(g.t===600)event(g,'phase',-1,'主港保护已结束，坚守 30 秒可获胜');
+ if(g.t===720)event(g,'phase',-1,'末批商船获准交货');
+ if(g.t===900)event(g,'phase',-1,'进入 3 分钟加时，仍可直接取胜');
+ judge(g)
+}
+module.exports={QUICK_TIME,QUICK_GOAL,QUICK_PORTS,nodes,STEP,NORMAL,END,EXTRA,VERSION,PORTS,NAMES,FLEET,ROUTES,METHODS,BUILDS,TECH,clamp,dist,create,issue,challenge,step,score,weighted,measures,judge,finish,canBuild,price,canStudy,aiAct,count,closest,mines,docked};
