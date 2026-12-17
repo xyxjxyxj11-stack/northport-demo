@@ -2,6 +2,8 @@
 
 **[点这里开始游戏](https://xyxjxyxj11-stack.github.io/northport-demo/)**　横屏体验更好，手机、平板和电脑都能玩。
 
+[下载 3.0 完整源码与运行包](https://xyxjxyxj11-stack.github.io/northport-demo/Northport-3.0-source.zip)　[部署说明](./DEPLOY.md)　[SHA-256 校验值](./Northport-3.0-source.zip.sha256)
+
 <img src="./northport-qr.png" width="196" alt="扫码试玩北港纪元">
 
 ## 快速上手
