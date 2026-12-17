@@ -1,0 +1,53 @@
+'use strict';
+// Produce the single-player GitHub Pages build without publishing server code,
+// room functions, test artifacts or personal data.
+const fs=require('node:fs'),path=require('node:path'),QR=require('qrcode');
+const root=path.resolve(__dirname,'..'),out=path.join(root,'build','pages');
+const url='https://xyxjxyxj11-stack.github.io/northport-demo/';
+async function build(){
+ fs.mkdirSync(out,{recursive:true});
+ const image=await QR.toBuffer(url,{margin:4,scale:16,errorCorrectionLevel:'Q',color:{dark:'#082942',light:'#FFFFFF'}});
+ const data={url,qr:'data:image/png;base64,'+image.toString('base64')};
+ const meta='<meta name="description" content="在日夜变化的 3D 群岛派船、跟船、夺岛，两三分钟打一局。随时选做数学、物理、化学、会计和经济的 Edexcel IAL 小挑战。"><meta property="og:title" content="北港纪元 3D · 三分钟夺岛"><meta property="og:type" content="website"><meta property="og:url" content="'+url+'"><meta property="og:description" content="无需登录，点帆船跟随舰队。守住两座岛，累计 100 秒就赢。">';
+ const page=fs.readFileSync(path.join(root,'public/index.html'),'utf8')
+  .replace('<title>',meta+'<title>')
+  .replace('<script>globalThis.__NORTHPORT=',()=>'<script>globalThis.__NORTHPORT_PREVIEW__='+JSON.stringify(data)+';globalThis.__NORTHPORT=');
+ if(!page.includes('globalThis.__NORTHPORT_PREVIEW__=')||!page.includes('分享试玩'))throw Error('Build the web game before packaging Pages.');
+ fs.writeFileSync(path.join(out,'index.html'),page);
+ fs.writeFileSync(path.join(out,'.nojekyll'),'');
+ fs.writeFileSync(path.join(out,'northport-qr.png'),image);
+ const intro=[
+  '# 北港纪元 3D · 日夜航行',
+  '',
+  '**[点这里开始游戏]('+url+')**　横屏体验更好，手机、平板和电脑都能玩。',
+  '',
+  '[下载 3.0 完整源码与运行包]('+url+'Northport-3.0-source.zip)　[部署说明](./DEPLOY.md)　[SHA-256 校验值](./Northport-3.0-source.zip.sha256)',
+  '',
+  '<img src="./northport-qr.png" width="196" alt="扫码试玩北港纪元">',
+  '',
+  '## 快速上手',
+  '',
+  '1. 点「快速开局」，再点两座不同的岛。每点一次，港口就会派出一支空闲船队。',
+  '2. 同时控制两座岛，累计 100 秒就赢。3 分钟到时，累计时长多的一方获胜。',
+  '3. 点「顺风」给船队提速。答题可以赚加速奖励，答错不扣分，整局也可以不答题。',
+  '',
+  '## 3D 视角',
+  '',
+  '- 首页可以拖动海面看船，点右上角的「日夜流转」可依次切换晴昼、落日、星夜和自动变化。',
+  '',
+  '- 拖动海面旋转或调整俯仰，双指捏合或用鼠标滚轮缩放。放大后拖动海面可以平移。',
+  '- 先选船队，点右侧帆船跟随它航行。再点一次或点左侧罗盘回到全图。右侧放大镜可以查看指定海域。',
+  '- 造船、争夺海岛和升级会改变港口外观。设备不支持 WebGL 时，游戏会自动使用轻量海图。旧版存档可以在同一浏览器继续玩。',
+  '',
+  '## 学习挑战',
+  '',
+  '在「选科设置」可选择数学、物理、化学、会计、经济的 Edexcel IAL 单元。拖动学科模型可以旋转查看，模型用来区分科目。题目默认英文，点「中文翻译」可以切换，答完可看中文解析。原创练习题由题型和参数变式生成，未经教师校对，供练习参考。',
+  '',
+  '公开试玩版提供人机对战，游戏进度和错题保存在本机浏览器。分享链接只会打开游戏首页。'
+ ].join('\n')+'\n';
+ fs.writeFileSync(path.join(out,'README.md'),intro);
+ const files=fs.readdirSync(out).sort();
+ if(files.join(',')!=='.nojekyll,README.md,index.html,northport-qr.png')throw Error('Unexpected file in public directory');
+ console.log('Pages files',files,'HTML bytes',Buffer.byteLength(page));
+}
+build().catch(e=>{console.error(e);process.exitCode=1});
