@@ -2,15 +2,17 @@
 
 **[点这里开始游戏](https://xyxjxyxj11-stack.github.io/northport-demo/)**　横屏体验更好，手机、平板和电脑都能玩。
 
-[下载 3.0 完整源码与运行包](https://xyxjxyxj11-stack.github.io/northport-demo/Northport-3.0-source.zip)　[部署说明](./DEPLOY.md)　[SHA-256 校验值](./Northport-3.0-source.zip.sha256)
+[旧版 3.0 运行包](https://xyxjxyxj11-stack.github.io/northport-demo/Northport-3.0-source.zip)　[部署说明](./DEPLOY.md)　[SHA-256 校验值](./Northport-3.0-source.zip.sha256)
 
 <img src="./northport-qr.png" width="196" alt="扫码试玩北港纪元">
+
+[最新源码及使用说明](https://github.com/xyxjxyxj11-stack/northport-demo/tree/source) · [题库导入](https://github.com/xyxjxyxj11-stack/northport-demo/blob/source/tools/题库导入.md)
 
 ## 快速上手
 
 1. 点「快速开局」，再点两座不同的岛。每点一次，港口就会派出一支空闲船队。
 2. 同时控制两座岛，累计 100 秒就赢。3 分钟到时，累计时长多的一方获胜。
-3. 点「顺风」给船队提速。答题可以赚加速奖励，答错不扣分，整局也可以不答题。
+3. 点「顺风」给船队提速。答题不限量，连对三题加成封顶，答错冷却 5 秒，不影响调度。
 
 ## 3D 视角
 
@@ -22,6 +24,6 @@
 
 ## 学习挑战
 
-在「选科设置」可选择数学、物理、化学、会计、经济的 Edexcel IAL 单元。拖动学科模型可以旋转查看，模型用来区分科目。题目默认英文，点「中文翻译」可以切换，答完可看中文解析。原创练习题由题型和参数变式生成，未经教师校对，供练习参考。
+在「选科设置」可选择数学、物理、化学、会计、经济、生物的 Edexcel IAL 单元。拖动学科模型可以旋转查看，模型用来区分科目。题目默认英文，点「中文翻译」可以切换，答完可看中文解析。原创练习题由题型和参数变式生成，未经教师校对，供练习参考。
 
 公开试玩版提供人机对战，游戏进度和错题保存在本机浏览器。分享链接只会打开游戏首页。
