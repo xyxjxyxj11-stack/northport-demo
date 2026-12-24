@@ -61,7 +61,7 @@ async function exercise(b,w,h){
   assert.match(await zone('homeCamera').textContent(),/复位/);
   await nav('homeCamera','daylight','settings');
   const unitImages=[];
-  for(let i=0;i<5;i++){
+  for(let i=0;i<6;i++){
    await tap('subject'+i);await page.waitForTimeout(574);
    const mid=await zone('start').evaluate(el=>+el.dataset.x);
    const box=[mid-h*.118,h*.131,h*.236,h*.276];

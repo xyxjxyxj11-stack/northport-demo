@@ -1,5 +1,5 @@
 'use strict';
-const {C,clock}=require('./paint'),B=require('./bank');
+const {C,clock}=require('./paint'),B=require('./bank'),M=require('./sim');
 function quiz(a){
  const u=a.ui,t=a.question,q=t.q,meta=B.UNITS[q.unit],r=t.result,live=!t.practice;
  const width=u.w-2*a.safe;
@@ -35,7 +35,7 @@ function quiz(a){
  }
  u.panel(x,y,w,h);if(!u.model('subject'+meta.subject,l+18,y+40,48))u.icon(8,l+18,y+40,46);
  u.text(meta.name+'  '+meta.code+'   ·   '+q.topic,l+49,y+28,19,C.gold,'left',true,inside-260);
- u.text(q.advanced?'战后进阶   /   IAL':live?'学科挑战   '+(t.slot+1)+' / 4':'短题练习   /   IAL',l+49,y+54,14.5,C.soft,'left',false);
+ u.text(q.advanced?'战后进阶   /   IAL':live?'学科挑战   ·   第 '+(t.slot+1)+' 题':'短题练习   /   IAL',l+49,y+54,14.5,C.soft,'left',false);
  u.button('translate',t.translation?'收起翻译':'中文翻译',right-176,y+19,117,42,()=>{t.translation=!t.translation},{size:16,on:t.translation});
  u.roundBtn('close',live?'drop':'x',right-15,y+40,20,()=>a.close(),live?'收起题卡':'关闭题卡');
  u.rule(l,y+77,inside,'#a7976b');
@@ -46,7 +46,7 @@ function quiz(a){
   en=u.split(q.en,inside,enSize,true);
   zh=t.translation?u.split(q.zh,inside,cnSize,false):[];
   space=en.length*enSize*1.28+(zh.length?zh.length*cnSize*1.29+6:0);
-  if(space<=available||enSize<=15.5)break;
+  if(space<=available||enSize<=12.5)break;
   enSize-=.5;cnSize-=.28;
  }while(true);
  const optionTop=y+h-answerSpace-optionSpace;
@@ -64,27 +64,36 @@ function quiz(a){
   u.dot(xx+27,yy+27,15,active?'#0b4540':miss?'#51272d':'#0b2841',color);
   if(active||miss)u.sym(active?'check':'x',xx+27,yy+27,17,color);
   else u.text('ABCD'[i],xx+27,yy+27,16,color);
-  u.text(q.options[i],xx+54,yy+27,19,active||miss?color:C.text,'left',true,ow-64);
+  let size=19,lines;
+  do{
+   lines=u.split(q.options[i],ow-62,size,true);
+   if(lines.length<=2||size<=13)break;
+   size-=.5;
+  }while(true);
+  lines.forEach((line,j)=>u.text(line,xx+52,yy+27+(j-(lines.length-1)/2)*Math.min(22,46/lines.length),size,active||miss?color:C.text,'left',true,ow-62));
   if(!r&&!a.pendingAnswer)u.hit(id,xx,yy,ow,54,()=>a.answer(i),'ABCD'[i]+'  '+q.options[i])
  }
  if(r){
   const c=r.ok?C.mint:r.pick<0?C.gold:'#ffb091';
   const heading=r.pick<0?'已跳过':r.ok?'回答正确':'再想一想';
-  u.text(heading+'   ·   正确选项 '+('ABCD'[q.correct])+(r.reward?'   ·   '+r.reward:''),l,bot-105,17.5,c,'left');
+  u.text(heading+'   ·   正确选项 '+('ABCD'[q.correct])+(r.reward?'   ·   '+r.reward:''),l,bot-105,17.5,c,'left',true,inside);
   let sz=16.7;
   while(u.split(q.why,inside,sz).length>2&&sz>14)sz-=.4;
-  u.para(q.why,l,bot-76,inside,sz,C.text,21,false);
-  const next=live&&t.slot<3,more=t.practice&&!t.back;
+  const why=u.split(q.why,inside,sz);
+  sz=Math.min(sz,47/why.length);
+  why.forEach((line,i)=>u.text(line,l,bot-87+(i+.5)*Math.min(21,42/why.length),sz,C.text,'left',false,inside));
+  const next=live,more=t.practice&&!t.back,wait=live?Math.ceil(a.sim.players[a.side].quizWait||0):0;
   if(next||more)u.button('back',live?'返回战局':'结束练习',l,bot-43,152,45,()=>a.close(),{size:17});
-  u.button('next',next||more?'下一题':t.back?'返回列表':live?'返回战局':'完成',right-182,bot-43,182,45,()=>{
-   if(next)a.ask();else if(more)a.drill(q.advanced);else a.close()
-  },{gold:true,arrow:next||more,size:18})
+  u.button('next',wait?'下一题 · '+wait+' 秒':next||more?'下一题':t.back?'返回列表':live?'返回战局':'完成',right-182,bot-43,182,45,()=>{
+   if(wait)return;
+   if(next)a.ask();else if(more)a.drill(q.advanced,null,'',t.scope);else a.close()
+  },{gold:!wait,muted:!!wait,arrow:!wait&&(next||more),size:18})
  }else{
-  const hint=a.pendingAnswer?'等待服务器判定…':live?a.sim.quick?'答对加速造船、科研或顺风，答错不扣分。':'答对得 45 金币或加速研究，答错不扣分。':'自由练习，作答后查看中文解析。';
+  const hint=a.pendingAnswer?'等待服务器判定…':live?'当前奖励 · '+M.bonus(a.sim,a.side).name+'    连对加成，答错冷却 5 秒。':'自由练习，作答后查看中文解析。';
   u.text(hint,l,bot-20,16,C.soft,'left',false,inside-175);
   u.button('skip',live?'跳过本题':t.back?'返回列表':'换一题',right-143,bot-43,143,45,()=>{
    if(a.pendingAnswer)return;
-   if(live)a.answer(-1);else if(t.back)a.close();else a.drill(q.advanced);
+   if(live)a.answer(-1);else if(t.back)a.close();else a.drill(q.advanced,null,'',t.scope);
   },{size:17,muted:a.pendingAnswer})
  }
 }
@@ -99,7 +108,7 @@ function listing(a,wrong){
   u.button('ok','知道了',cx-100,bottom-67,200,54,()=>a.close(),{gold:true});return
  }
  const pages=Math.ceil(list.length/4);
- let s=wrong?Math.min(a.page,pages-1):0;
+ let s=Math.min(a.page,pages-1);
  let d=(h-192)/4;
  for(let j=0;j<4;j++){
   const r=list[s*4+j];if(!r)break;

@@ -1,12 +1,12 @@
-# 北港纪元 3D
+# 北港纪元 3D · 3.1.0
 
-**部署与二次开发**　参见 [DEPLOY.md](DEPLOY.md)。完整源码包附有可直接运行的 Node.js 服务和网页。解压后在项目目录执行 `node runtime/server.cjs` 即可启动。
+**部署与二次开发**　使用 source 分支的 3.1 源码请先运行 `pnpm install --frozen-lockfile`、`pnpm build` 和 `pnpm start`。仓库中保留的 3.0 运行包仅供旧版本回溯。
 
 **[打开《北港纪元》](https://xyxjxyxj11-stack.github.io/northport-demo/)**　[下载试玩二维码](https://xyxjxyxj11-stack.github.io/northport-demo/northport-qr.png)　[公开仓库](https://github.com/xyxjxyxj11-stack/northport-demo)
 
 手机、平板和电脑可玩的 Edexcel IAL 夺岛小游戏。网页打开就能和人机对战，点「分享试玩」可转发链接或出示二维码。分享只会打开首页，存档和学习记录留在各自浏览器里。
 
-离线单机直接打开源码包中的 `runtime/public/index.html`，或构建后生成的 `北港纪元.html`。同一台电脑的两个窗口或同一 Wi-Fi 下的两台设备也能联机。
+离线单机直接打开构建后生成的 `北港纪元.html`。同一台电脑的两个窗口或同一 Wi-Fi 下的两台设备也能联机。
 
 ## 动态 3D 视角
 
@@ -22,8 +22,8 @@
 
 1. 点「快速开局」，点北港派一队，再点星盘岛派第二队。第三支队伍会自动造好。
 2. 同时控制任意两座岛，累计 100 秒就赢。失去多数会停表，重新控制后接着累计。3 分钟到时累计时长多的一方获胜，相同就平局。
-3. 点「顺风」临时加速并恢复士气。点「答题加速」可选做最多四道短题。答对推进造船或科研，升级完毕后可获得短时间顺风。跳过和答错都不扣资源。收起题卡还能回到原题。
-4. 选科、难度和经典模式在「选科设置」里。选科后直接关闭也会记住偏好。点科目名可以只练这一科，点单元可以跨科组合。
+3. 点「顺风」临时加速并恢复士气。可随时答题，题量不限。答对优先加速返港整备、造船或科研，空闲时获得顺风。首次加速 6 秒，连对两题、三题分别加速 7 秒、8 秒，之后封顶，不超过剩余时间。答错后 5 秒不能答题，仍可调度舰队。跳过和答错都会结束连对。收起题卡还能回到原题。
+4. 选科、难度和经典模式在「选科设置」里。选科后直接关闭也会记住偏好。点学科名切换预览，选择该科的全部、AS 或 A2 单元。全选时点一个单元即可单练，再点其他单元可以跨科组合。
 
 想玩长局时，选择「经典 15 分」。占领对方主港、控制核心岛、贸易交货、星港启航均可取胜。「战况」列出具体条件。15 分钟后加时 3 分钟，仍未分胜负则双方各自按四项进度从高到低加权 40%、30%、20%、10%。
 
@@ -36,17 +36,18 @@
 
 ## 题库
 
-原创程序化练习题，覆盖五科各两个单元，重点为基础计算和概念选择。每单元 80 道短题、20 道进阶题。合计 140 类题型和变式，800 道短题加 200 道进阶题。题干默认英文，译文可展开，解析使用中文。答错的题会进入错题本，重做正确后移出。战后进阶优先抽取本局答错的单元。
+六科共 33 个单元。在原有 800 道短题和 200 道进阶题之外，加入 [共享题库](src/ial-extra.json) 的双语练习，扩充方法见[题库导入](tools/题库导入.md)。选科页显示当前范围的实际题数。题干默认英文，译文可展开，解析使用中文。答错的题会进入错题本，重做正确后移出。战后练习优先抽取本局答错的单元，缺少进阶题的单元用常规题练习。
 
 | 科目 | 范围 | 对照资料 |
 | --- | --- | --- |
-| 数学 | P1、P2 | [Pearson Edexcel IAL 2018 考纲](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf) |
-| 物理 | Unit 1、Unit 2 | [Pearson Edexcel IAL 2018 考纲](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Physics/2018/Specification%20and%20Sample%20Assessment/9781446957783_IAL_Physics_Iss3.pdf) |
-| 化学 | Unit 1、Unit 2 | [Pearson Edexcel IAL 2018 考纲](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Chemistry/2018/Specification-and-Sample-Assessment/International-A-Level-Chemistry-Spec.pdf) |
+| 数学 | P1–P4、M1–M2、S1–S2、D1 | [Pearson Edexcel IAL 2018 考纲](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf) |
+| 物理 | Unit 1–6 | [Pearson Edexcel IAL 2018 考纲](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Physics/2018/Specification%20and%20Sample%20Assessment/9781446957783_IAL_Physics_Iss3.pdf) |
+| 化学 | Unit 1–6 | [Pearson Edexcel IAL 2018 考纲](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Chemistry/2018/Specification-and-Sample-Assessment/International-A-Level-Chemistry-Spec.pdf) |
 | 会计 | Unit 1、Unit 2 | [Pearson Edexcel IAL 2015 考纲](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Accounting/2015/specification-and-sample-assessments/pearson-edexcel-ial-accounting-specification.pdf) |
-| 经济 | Unit 1、Unit 2 | [Pearson Edexcel IAL 2018 考纲](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Economics/2018/Specification-and-Sample-Assessment/International-A-Level-Economics-spec.pdf) |
+| 生物 | Unit 1–6 | 共享题库 |
+| 经济 | Unit 1–4 | [Pearson Edexcel IAL 2018 考纲](https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Economics/2018/Specification-and-Sample-Assessment/International-A-Level-Economics-spec.pdf) |
 
-题目编号、单元、考纲年份和内容版本位于 `src/bank.js`。当前题库为 IAL-NP-1。物理、化学使用 2018 版。今后更新时保留旧题号和版本，新增版本另设范围，联机端要使用相同版本。题目未经过教师校对，属于非官方练习，不能替代整套考卷和长答题训练。
+题目编号、单元、考纲年份和内容版本位于 `src/bank.js`。当前题库为 IAL-NP-2。物理、化学使用 2018 版。今后更新时保留旧题号和版本，新增版本另设范围，联机端要使用相同版本。题目未经过教师校对，属于非官方练习，不能替代整套考卷和长答题训练。
 
 ## 微信工程与开发
 
@@ -54,13 +55,13 @@
 
 - 安装 Node.js 20+ 后运行 `pnpm install --frozen-lockfile`。执行 `pnpm build` 生成微信包和单文件 HTML。执行 `pnpm start` 运行本机联机服务。Windows 使用 `pnpm run package` 生成两个独立压缩包。
 - 运行 `node --test tests/*.test.js` 进行离线测试。附加浏览器回归脚本 `pnpm run test:browser` 与实速试玩 `pnpm run test:play` 需要 Chrome、Playwright 和 sharp。可通过 CHROME_PATH 指定浏览器路径。
-- 执行 `pnpm run pages` 后运行 `pnpm run test:3d`，可检查日夜切换、五科模型动画、跟船、触屏旋转、缩放、指挥、存档与 WebGL 不可用时的兼容模式。复测旧存档时，运行 `node tools/scene-check.cjs build/pages/index.html qa/pages-2-0/index.html`，第二个文件是更新前备份的 2.0 页面。
+- 执行 `pnpm run pages` 后运行 `pnpm run test:3d`，可检查日夜切换、六科模型动画、跟船、触屏旋转、缩放、指挥、存档与 WebGL 不可用时的兼容模式。复测旧存档时，运行 `node tools/scene-check.cjs build/pages/index.html qa/pages-2-0/index.html`，第二个文件是更新前备份的 2.0 页面。
 - 微信好友模式使用 [wx.connectSocket](https://developers.weixin.qq.com/minigame/dev/api/network/websocket/wx.connectSocket.html) 和 [wx.shareAppMessage](https://developers.weixin.qq.com/minigame/dev/api/share/wx.shareAppMessage.html)。接入时，将房间服务置于支持 HTTPS 和 WSS 的反向代理后面，配置小游戏域名，在 `src/wx-env.js` 设置公开的 HTTPS 服务根地址 SERVER，重新构建。演示服务是单进程内存房间，重启会清空未完成的联机房间。
 - 跨设备学习记录仅在微信工程中启用。配好服务端环境变量 WECHAT_APP_ID、WECHAT_APP_SECRET、STUDY_PEPPER 和持久化目录 STUDY_PATH，客户端启用 CLOUD 后重新构建。STUDY_PEPPER 应由服务端随机产生并稳定保存，至少 24 个字符。服务端通过 [wx.login](https://developers.weixin.qq.com/minigame/dev/api/open-api/login/wx.login.html) 的凭证换取身份，按带密钥的摘要隔离账号，只保存最近 1,600 条作答和清除版本号。凭证、密钥、真实记录不进入安装包。
 - 只有网页人机版已公开。好友房间和学习同步服务未部署到公网，微信工程尚未在真实微信账号或设备上验收，也未提交微信审核。
 
 ## 更新公开试玩版
 
-运行 `pnpm run pages`，将 `build/pages/` 里的 `index.html`、`northport-qr.png`、`README.md`、`.nojekyll` 四个文件发布到独立仓库 `xyxjxyxj11-stack/northport-demo` 的 `main` 根目录。这个命令只构建文件。GitHub Pages 已配置为从该分支发布，提交后可在 [Actions](https://github.com/xyxjxyxj11-stack/northport-demo/actions) 查看部署结果。若更换地址，先在 `tools/pages.cjs` 更新网址，再重新生成网页和二维码。
+请按 [自动更新说明](AUTO-UPDATE.md) 在 source 分支发布，确保网页和更新清单同步更新。仅运行 `pnpm run pages` 可以本地预览。GitHub Pages 已配置为从该分支发布，提交后可在 [Actions](https://github.com/xyxjxyxj11-stack/northport-demo/actions) 查看部署结果。若更换地址，先在 `tools/pages.cjs` 更新网址，再重新生成网页和二维码。
 
 港口、岛屿、船只、海鸟和风车以代码生成三维模型，海面着色、倒影和光影在设备上实时计算。二维图标、字标、兼容版素材和音效已包含在 `game/assets`。音乐和音效由 `tools/audio.cjs` 合成。联机服务的依赖许可随试玩包提供。

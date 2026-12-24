@@ -25,7 +25,7 @@ test('automatic light cycle stays bounded and manual switches crossfade without 
 
 test('every subject, vessel, building and award is a live, non-degenerate 3D mesh',()=>{
  const a=fixture(),mesh=new Set();
- const models=['airship','book','coin','wood','wind','cup','compass',...['subject','ship','isle','yard'].flatMap((k,i)=>Array.from({length:[5,6,7,6][i]},(_,j)=>k+j))];
+ const models=['airship','book','coin','wood','wind','cup','compass',...['subject','ship','isle','yard'].flatMap((k,i)=>Array.from({length:[6,6,7,6][i]},(_,j)=>k+j))];
  for(const kind of models){
   const item={kind,x:244,y:265,size:252,pedestal:true};
   const shot=pose(a.ui,item),later=pose({...a.ui,t:1.437},item);

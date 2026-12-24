@@ -51,3 +51,32 @@ test('log merge remains idempotent and bounded for years of practice',()=>{
  let l=Array.from({length:1910},(_,i)=>({key:'T'+i,id:i%1000,ts:i}));
  const first=merge(l,l);assert.equal(first.length,1600);assert.deepEqual(first,merge(first,l.slice(-120)));
 });
+test('legacy selection, current selection and exhausted 3.0 saves migrate independently',()=>{
+ const kit=platform(),all10=Array.from({length:10},(_,id)=>id);
+ kit.save('np.course.v2',{units:all10});
+ const z=new Learner(kit);assert.deepEqual(z.pref.units,B.ALL);
+ z.pref.units=all10;z.profile();assert.deepEqual(new Learner(kit).pref.units,all10);
+ const {Client}=require('../src/client'),M=require('../src/sim');
+ const sim=M.create(241,1,true),ids=[0,10,20,30];
+ sim.players[0].challenges=4;delete sim.players[0].quizWait;delete sim.players[0].streak;
+ const answers=ids.map((id,slot)=>({id,slot,pick:1,ok:B.validAnswer(id,1)}));
+ z.local({sim,ids,units:[0],answers,roundId:'from3.0',speed:1});
+ const c=Object.create(Client.prototype);
+ Object.assign(c,{learn:z,pref:z.pref,kit:{sfx(){}}});
+ c.startAI(true);
+ assert.equal(c.sim.players[0].challenges,4);
+ assert.equal(c.ids.length,5);assert.equal(B.unitOf(c.ids[4]),0);
+ assert.deepEqual(c.answers,answers);assert.equal(c.roundId,'from3.0');
+ assert.ok(M.challenge(c.sim,0,4,true));assert.equal(c.sim.players[0].streak,1);
+});
+test('stable imported ID persists next to legacy numeric IDs, with a working mistake review',()=>{
+ const kit=platform(),z=new Learner(kit),q=B.get(B.UNITS[27].normal[0]);
+ z.record('old',31,B.get(31).correct,'match');
+ z.record('wrong',q.id,(q.correct+1)%4,'match');
+ const resumed=new Learner(kit);
+ assert.equal(resumed.summary.missed[0].id,q.id);
+ resumed.record('retry',q.id,q.correct,'drill');
+ assert.equal(resumed.summary.missed.length,0);
+ assert.equal(resumed.summary.byUnit[27].ids.size,1);
+ assert.equal(resumed.summary.byUnit[0].ids.size,1);
+});

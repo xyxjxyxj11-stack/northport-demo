@@ -78,7 +78,7 @@ class Client{
  }
  backup(){
   if(this.sim&&!this.netPlay&&!this.sim.end&&this.view==='battle'){
-   this.learn.local({sim:this.sim,ids:this.ids,units:this.units,answers:this.answers,roundId:this.roundId,speed:this.speed})
+   return this.learn.local({sim:this.sim,ids:this.ids,units:this.units,answers:this.answers,roundId:this.roundId,speed:this.speed})
   }
  }
  paused(){return this.view==='battle'&&(this.netPlay?this.offline||this.status?.paused:['pause','help','quit','reset'].includes(this.overlay))}
@@ -88,7 +88,7 @@ class Client{
   this.net.tick(now);
   if(this.sim&&!this.netPlay&&this.view==='battle'&&!this.paused()){
    this.acc+=elapsed*this.speed;
-   while(this.acc+1e-8>=M.STEP&&!this.sim.end){M.step(this.sim);this.acc-=M.STEP}
+   while(this.acc+1e-8>=M.STEP&&!this.sim.end){M.step(this.sim,this.speed);this.acc-=M.STEP}
    this.checkEvents();
    if(this.sim.end)this.finish();
    else if(now-this.prevSave>2600){this.backup();this.prevSave=now}
@@ -129,13 +129,14 @@ class Client{
  toggleUnit(id){
   const set=this.pref.units;
   if(id==='all'){this.pref.units=B.ALL.slice()}
-  else if(typeof id==='string'){const i=Number(id);this.pref.units=[2*i,2*i+1]}
+  else if(typeof id==='string'){
+   this.pref.units=B.subjects[this.subject??B.UNITS[set[0]].subject].filter(u=>id==='scope'||u.stage===id).map(u=>u.id)
+  }
+  else if(set.length===B.ALL.length)this.pref.units=[id];
   else if(set.includes(id)){
    if(set.length===1){this.toast('至少保留一个单元');return}
    this.pref.units=set.filter(u=>u!==id)
   }else set.push(id);
-  const last=typeof id==='string'?Number(id):Math.floor(id/2);
-  this.subject=this.pref.units.some(u=>Math.floor(u/2)===last)?last:Math.floor(this.pref.units[0]/2);
   this.learn.profile()
  }
  begin(){
@@ -154,9 +155,17 @@ class Client{
   const old=resume&&this.learn.saved;
   this.netPlay=false;this.side=0;this.status=null;
   this.sim=old?old.sim:M.create(seed(),this.pref.difficulty,this.pref.quick);
-  this.units=old?old.units:this.pref.units.slice();this.ids=old?old.ids:B.queue(this.units,this.sim.seed);
+  this.units=old?B.clean(old.units):this.pref.units.slice();
+  const recent=this.learn.log.slice(-24).map(e=>e.id);
+  this.ids=old?old.ids:B.queue(this.units,this.sim.seed,recent);
+  const slot=this.sim.players[0].challenges;
+  // Old 4/4 saves and retired imported questions need a fresh playable slot.
+  if(old){
+   this.ids.splice(slot,this.ids.length,...this.ids.slice(slot).filter(B.has));
+   if(this.ids.length===slot)B.extend(this.ids,this.units,this.sim.seed,recent);
+  }
   this.roundId=old?old.roundId:'ai'+Date.now().toString(36)+this.sim.seed;
-  this.answers=old?old.answers.slice():[];this.speed=this.sim.quick?1:old?old.speed:this.pref.tempo||1;
+  this.answers=old?old.answers.filter(r=>B.has(r.id)):[];this.speed=this.sim.quick?1:old?old.speed:this.pref.tempo||1;
   this.setup();this.backup();
  }
  remoteFrame(m){
@@ -169,7 +178,7 @@ class Client{
   this.answers=m.answers;
   for(let j=fresh?0:oldAnswers;j<this.answers.length;j++){
    let answer=this.answers[j];this.addRecord(answer);
-   if(this.question&&!this.question.practice&&this.question.q.id===answer.id)this.reveal(answer);
+   if(this.question&&!this.question.practice&&this.question.slot===answer.slot&&this.question.q.id===answer.id)this.reveal(answer);
   }
   if(this.sim.end)this.finish()
  }
@@ -218,21 +227,23 @@ class Client{
  }
  cycle(){this.speed=this.tempo[(this.tempo.indexOf(this.speed)+1)%this.tempo.length];this.pref.tempo=this.speed;this.learn.profile();this.toast('人机速度 ×'+this.speed,'normal',1.25)}
  ask(){
-  const p=this.sim.players[this.side];if(p.challenges>=this.ids.length){this.pop('roundLog');return}
+  const p=this.sim.players[this.side];
+  if(p.quizWait>0){this.toast('答题冷却 '+Math.ceil(p.quizWait)+' 秒 · 仍可指挥舰队');return}
+  if(p.challenges>=this.ids.length)return;
   const id=this.ids[p.challenges];
-  if(this.question?.q.id!==id||this.question?.result||this.question?.practice)this.question={q:B.get(id),translation:false,slot:p.challenges,practice:false,result:null};
+  if(this.question?.slot!==p.challenges||this.question?.q.id!==id||this.question?.result||this.question?.practice)this.question={q:B.get(id),translation:false,slot:p.challenges,practice:false,result:null};
   this.pop('quiz')
  }
- drill(advanced=false,id=null,back=''){
-  const units=this.view==='result'?this.units:this.pref.units;
+ drill(advanced=false,id=null,back='',scope=null){
+  const units=scope||(this.view==='result'?this.units:this.pref.units);
   if(id==null){
    const last=this.learn.log.slice(-24).map(e=>e.id);
    if(advanced&&this.view==='result'&&this.answers.length){
     const recent=this.answers.filter(q=>q.pick!==-1&&!q.ok)[0]||this.answers[0];
-    id=B.draw([Math.floor(recent.id/100)],seed(),true,last);
+    id=B.draw([B.unitOf(recent.id)],seed(),true,last);
    }else id=B.draw(units,seed(),advanced,last);
   }
-  this.question={q:B.get(id),translation:false,practice:true,result:null,back};this.pop('quiz')
+  this.question={q:B.get(id),translation:false,practice:true,result:null,back,scope};this.pop('quiz')
  }
  addRecord(r){if(r.pick>=0)this.learn.record(this.roundId+'-'+this.side+'-'+r.slot,r.id,r.pick,'match')}
  reveal(answer){
@@ -247,11 +258,12 @@ class Client{
   const t=this.question;if(!t||t.result||this.pendingAnswer)return;
   const id=t.q.id,ok=B.validAnswer(id,pick);
   if(t.practice){
-   if(pick>=0)this.learn.record(this.learn.localKey+Date.now().toString(36)+id,id,pick,t.q.advanced?'advanced':'drill');
+   if(pick>=0)this.learn.record(this.learn.localKey+Date.now().toString(36)+seed().toString(36),id,pick,t.q.advanced?'advanced':'drill');
    this.reveal({id,pick,ok});this.page=Math.min(this.page,Math.max(0,Math.ceil(this.learn.summary.missed.length/4)-1));return
   }
   if(this.netPlay){this.pendingAnswer=this.net.cmd({kind:'answer',pick,slot:t.slot});return}
-  const r=M.challenge(this.sim,this.side,t.slot,ok);if(!r)return;
+  const r=M.challenge(this.sim,this.side,t.slot,ok,pick===-1);if(!r)return;
+  if(t.slot+1>=this.ids.length)B.extend(this.ids,this.units,this.sim.seed,this.learn.log.slice(-24).map(e=>e.id));
   const answer={...r,id,pick,ok};this.answers.push(answer);this.addRecord(answer);this.reveal(answer);this.backup()
  }
 }

@@ -46,10 +46,32 @@ test('Single unit, mixed unit, and two-player draws are reproducible and distinc
   const units=i%2?[i%10]:[0,1,2,5,8];
   const ids=B.queue(units,i);
   assert.deepEqual(ids,B.queue(units,i));
-  assert.equal(new Set(ids.map(id=>{let q=B.get(id);return q.topic})).size,4);
+  assert.equal(new Set(ids.map(id=>{let q=B.get(id);return typeof id==='number'?q.topic:id})).size,4);
   assert.ok(ids.every(id=>units.includes(B.get(id).unit)&&!B.get(id).advanced));
   const item=B.get(B.draw(units,i,true,ids));
   assert.ok(item.advanced&&units.includes(item.unit))
  }
  assert.deepEqual(B.clean([-1]),B.ALL);assert(!B.validUnits([1,1]));assert(!B.validUnits(['1']));
+});
+test('6 subjects, 33 stable AS/A2 unit IDs; every imported row can be drawn and checked in its unit',()=>{
+ assert.equal(B.subjects.length,6);assert.equal(B.ALL.length,33);
+ assert.deepEqual(B.UNITS.slice(0,10).map(u=>u.tag),['math-P1','math-P2','physics-U1','physics-U2','chem-U1','chem-U2','acc-U1','acc-U2','econ-U1','econ-U2']);
+ const rows=require('../src/ial-extra.json');
+ for(const u of B.UNITS){
+  const pending=new Set(rows.filter(row=>row.unit===u.tag).map(row=>'ial:'+row.id));
+  for(let seed=0;seed<10000&&pending.size;seed++)pending.delete(B.draw([u.id],seed,false));
+  assert.equal(pending.size,0,u.tag+' unreachable questions');
+  if(u.normal.length){
+   const ids=B.queue([u.id],1);
+   assert.equal(new Set(ids).size,Math.min(4,u.normal.length));
+   assert.equal(B.unitOf(B.draw([u.id],1,true)),u.id);
+  }
+ }
+ for(const row of rows){
+  const id='ial:'+row.id,q=B.get(id);
+  assert.equal(B.UNITS[q.unit].tag,row.unit);
+  assert.equal(q.options[q.correct],row.options[0]);
+  assert.deepEqual(q.options.slice().sort(),row.options.slice().sort());
+  assert.equal([0,1,2,3].filter(i=>B.validAnswer(id,i)).length,1);
+ }
 });

@@ -8,8 +8,8 @@ function clean(log){
  const items=[];
  for(const r of log){
   if(!r||typeof r.key!=='string'||!/^[\w-]{1,90}$/.test(r.key)||!Number.isSafeInteger(r.ts)||r.ts<0||r.ts>Date.now()+86400000
-   ||!Number.isInteger(r.id)||r.id<0||r.id>=1000||!Number.isInteger(r.pick)||r.pick<0||r.pick>=4||
-   !['match','advanced','drill'].includes(r.mode)||r.v!==B.REV)throw Error('INVALID');
+   ||!B.has(r.id)||!Number.isInteger(r.pick)||r.pick<0||r.pick>=4||
+   !['match','advanced','drill'].includes(r.mode)||![B.REV,'IAL-NP-1'].includes(r.v))throw Error('INVALID');
   let {key,ts,pick,id,mode,v}=r;items.push({key,ts,pick,id,mode,v})
  }
  return items

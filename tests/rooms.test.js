@@ -41,7 +41,7 @@ test('35-second outage allows 5 seconds of construction, staggered dropouts use 
 });
 test('server checks answer and does not trust client or duplicate command; other seat does not see answer',()=>{
  const {arena,a,b,next,r,resume}=setup();const gold=r.game.players[0].gold;
- const id=a.last().ids[0];assert(id<200);assert(b.last().ids.every(i=>i>=900));
+ const id=a.last().ids[0];assert(B.unitOf(id)<2);assert(b.last().ids.every(i=>B.unitOf(i)===9));
  const picked=B.get(id).correct;
  const answer={kind:'answer',slot:0,pick:picked,amount:10000,p:1};
  a.send({type:'cmd',seq:1,cmd:answer});assert.equal(r.game.players[0].gold,gold+45);
@@ -49,24 +49,38 @@ test('server checks answer and does not trust client or duplicate command; other
  assert.equal(r.game.players[0].gold,gold+45);assert.equal(r.game.players[1].gold,gold);
  a.send({type:'cmd',seq:3,cmd:{kind:'answer',slot:1,pick:(B.get(r.seats[0].ids[1]).correct+1)%4,ok:true}});
  a.send({type:'cmd',seq:4,cmd:{kind:'answer',slot:2,pick:-1}});
- assert.equal(r.game.players[0].gold,gold+45);assert.equal(r.seats[0].answers.length,3);
+ assert.equal(a.last().type,'denied');assert.equal(r.seats[0].answers.length,2);
+ next(5000);const after=r.game.players[0].gold;
+ a.send({type:'cmd',seq:5,cmd:{kind:'answer',slot:2,pick:-1}});
+ assert.equal(r.game.players[0].gold,after);assert.equal(r.seats[0].answers.length,3);
  assert.equal(b.last().answers.length,0);
- arena.leave(a.c);next(14800);const fresh=resume(a);assert.equal(fresh.last().answers.length,3);assert.equal(fresh.last().ack,4);
- fresh.send({type:'cmd',seq:5,cmd:{kind:'answer',slot:3,pick:5}});
+ arena.leave(a.c);next(14800);const fresh=resume(a);assert.equal(fresh.last().answers.length,3);assert.equal(fresh.last().ack,5);
+ fresh.send({type:'cmd',seq:6,cmd:{kind:'answer',slot:3,pick:5}});
  assert.equal(fresh.last().type,'denied');assert.equal(r.game.players[0].challenges,3);
- b.send({type:'cmd',seq:1,cmd:{kind:'surrender'}});
+ const finalGold=r.game.players[0].gold;b.send({type:'cmd',seq:1,cmd:{kind:'surrender'}});
  assert.equal(fresh.last().state.end.w,0);assert.deepEqual(fresh.last().state.end,b.last().state.end);
- fresh.send({type:'cmd',seq:6,cmd:{kind:'answer',slot:3,pick:B.get(r.seats[0].ids[3]).correct}});
- assert.equal(r.game.players[0].gold,gold+45);
+ fresh.send({type:'cmd',seq:7,cmd:{kind:'answer',slot:3,pick:B.get(r.seats[0].ids[3]).correct}});
+ assert.equal(r.game.players[0].gold,finalGold);
  next(180200);assert.equal(arena.rooms.size,0)
 });
 test('room rejects third player, unknown room, incompatible protocol or bank and wrong credential',()=>{
  const {make,room}=setup();
- for(const m of [{room,action:'join'},{room:'000001',action:'join'},{v:'old',action:'host'},{bank:'future',action:'host'},{action:'host',units:[0,12]},{room,action:'resume',key:'0'.repeat(48)}]){
+ for(const m of [{room,action:'join'},{room:'000001',action:'join'},{v:'old',action:'host'},{bank:'future',action:'host'},{action:'host',units:[0,33]},{room,action:'resume',key:'0'.repeat(48)}]){
   let v=make();v.send({...hello,...m});assert.equal(v.last().type,'denied');assert.equal(v.last().fatal,true)
  }
 });
 test('classic 18 minutes without commands has an identical result on both screens',()=>{
  const {a,b,next}=setup();next(899000);assert.equal(a.last().state.t,899);next(1000);assert(!b.last().state.end);
  next(179800);assert(!a.last().state.end);next(200);assert.deepEqual(a.last().state.end,b.last().state.end);assert.equal(b.last().state.end.w,-1)
+});
+test('question streams continue in sync beyond the original four slots',()=>{
+ const {a,b,r}=setup(true);
+ for(let slot=0;slot<12;slot++){
+  const id=a.last().ids[slot];
+  assert.equal(typeof id==='string'||Number.isInteger(id),true);
+  a.send({type:'cmd',seq:slot+1,cmd:{kind:'answer',slot,pick:B.get(id).correct}});
+  assert.equal(r.game.players[0].correct,slot+1);
+  assert.equal(a.last().answers[slot].id,id);
+  assert.equal(b.last().answers.length,0)
+ }
 });

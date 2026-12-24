@@ -100,10 +100,11 @@ class Arena{
   let err='';
   if(cmd.kind==='answer'){
    const {slot,pick}=cmd;
-   if(!Number.isInteger(slot)||slot<0||slot>=4||slot!==s.answers.length||!Number.isInteger(pick)||pick< -1||pick>3)return reject(c,'这次答题无效或已经结算');
+   if(!Number.isInteger(slot)||slot<0||slot>=s.ids.length||slot!==s.answers.length||!Number.isInteger(pick)||pick< -1||pick>3)return reject(c,'这次答题无效或已经结算');
    const id=s.ids[slot],ok=B.validAnswer(id,pick);
-   const result=M.challenge(r.game,p,slot,ok);
-   if(!result)return reject(c,'本题已提交');
+   const result=M.challenge(r.game,p,slot,ok,pick===-1);
+   if(!result)return reject(c,'答题冷却中或本题已提交');
+   if(slot+1>=s.ids.length)B.extend(s.ids,s.units,r.game.seed);
    s.answers.push({...result,id,pick,ok})
   }else if(allowed.has(cmd.kind))err=M.issue(r.game,p,cmd);
   else err='未知指令';

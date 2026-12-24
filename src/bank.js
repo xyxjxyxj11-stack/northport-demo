@@ -1,23 +1,56 @@
 'use strict';
 // All prompts and explanations are original. A stable ID selects a family
 // and a parameter variant. No remote language model is used during a round.
-const REV='IAL-NP-1';
+const REV='IAL-NP-2';
 const SUB=[
- ['数学','Mathematics','M','P1','P2','纯数 1','纯数 2'],
- ['物理','Physics','P','U1','U2','力学与材料','波与电学'],
- ['化学','Chemistry','C','U1','U2','结构与成键','能量与反应'],
- ['会计','Accounting','A','U1','U2','会计原理','企业与管理'],
- ['经济','Economics','E','U1','U2','市场运作','宏观经济']
+ ['数学','Mathematics','math','P1 P2 M1 S1 D1','P3 P4 M2 S2'],
+ ['物理','Physics','physics','U1 U2 U3','U4 U5 U6'],
+ ['化学','Chemistry','chem','U1 U2 U3','U4 U5 U6'],
+ ['会计','Accounting','acc','U1','U2'],
+ ['经济','Economics','econ','U1 U2','U3 U4'],
+ ['生物','Biology','bio','U1 U2 U3','U4 U5 U6']
 ];
-const UNITS=SUB.reduce((list,s,i)=>list.concat([0,1].map(j=>({id:2*i+j,subject:i,name:s[0],en:s[1],code:s[3+j],long:s[5+j],tag:s[2]+(j+1)}))),[]);
-for(const item of UNITS){
- item.syllabus=item.subject===3?2015:2018;
- item.paper=['WMA','WPH','WCH','WAC','WEC'][item.subject]+(11+item.id%2);
-}
+const titles=[
+ ['纯数一','纯数二','力学一','统计一','决策数学','纯数三','纯数四','力学二','统计二'],
+ ['力学与材料','波与电学','实验技能 I','进阶力学与场','热学与宇宙','实验技能 II'],
+ ['结构与成键','能量与反应','实验技能 I','速率与平衡','过渡元素与有机','实验技能 II'],
+ ['会计原理','企业与管理'],['市场运作','宏观经济','企业行为','全球经济'],
+ ['分子与运输','细胞与发育','实验技能 I','生态与免疫','能量与调节','实验技能 II']
+];
+// Preserve 3.0's unit numbers 0–9 and all numeric question IDs. Never derive an
+// imported ID from file order, so additions cannot renumber a learner's journal.
+let next=10;
+const UNITS=[],subjects=SUB.map(([name,en,key,as,a2],subject)=>{
+ const initial=as.split(' ');
+ return [...initial,...a2.split(' ')].map((code,j)=>{
+  const id=subject<5&&j<2?2*subject+j:next++;
+  const unit={id,subject,name,en,code,long:titles[subject][j],tag:key+'-'+code,stage:j<initial.length?'AS':'A2',
+   syllabus:subject===3?2015:2018,normal:[],advanced:[]};
+  if(id<10){
+   unit.paper=['WMA','WPH','WCH','WAC','WEC'][subject]+(11+j);
+   for(let k=0;k<100;k++)(k<80?unit.normal:unit.advanced).push(id*100+k);
+  }
+  return UNITS[id]=unit;
+ });
+});
 const ALL=UNITS.map(u=>u.id);
+const extras=new Map();
+for(const row of require('./ial-extra.json')){
+ const unit=UNITS.find(u=>u.tag===row.unit);
+ const id='ial:'+row.id;
+ if(!unit||extras.has(id))throw Error('Unknown unit or duplicate question: '+id);
+ const options=row.options.slice();
+ let seed=9;
+ for(const c of id)seed=hash(seed^c.charCodeAt(0));
+ for(let k=3;k;k--){let i=hash(seed+k)%(k+1);[options[i],options[k]]=[options[k],options[i]]}
+ extras.set(id,{...row,id,unit:unit.id,code:row.id,topic:unit.long,revision:REV,advanced:false,options,correct:options.indexOf(row.options[0])});
+ unit.normal.push(id);
+}
+function has(id){return Number.isInteger(id)&&id>=0&&id<1000||extras.has(id)}
+function unitOf(id){return Number.isInteger(id)?Math.floor(id/100):extras.get(id)?.unit}
 function hash(x){x=Math.imul(x^(x>>>16),0x45d9f3b);x=Math.imul(x^(x>>>16),0x45d9f3b);return (x^(x>>>16))>>>0}
 function unique(a){return Array.from(new Set(a))}
-function validUnits(a){return Array.isArray(a)&&a.length>0&&a.length<=10&&a.every(x=>Number.isInteger(x)&&x>=0&&x<10)&&unique(a).length===a.length}
+function validUnits(a){return Array.isArray(a)&&a.length>0&&a.length<=ALL.length&&a.every(x=>Number.isInteger(x)&&x>=0&&x<ALL.length)&&unique(a).length===a.length}
 function clean(a){return validUnits(a)?a.slice():ALL.slice()}
 function num(x){return String(Math.round(x*10000)/10000)}
 const money=x=>'£'+num(x);
@@ -187,6 +220,7 @@ n=>I('劳动力变化',`A country has ${900*n} employed and ${100*n} unemployed 
 n=>I('经常账户',`In £bn, goods exports = ${50+n}, goods imports = 60, net services = +8, net primary income = +4 and net secondary income = −1. Find the current account balance in £bn.`,`以十亿英镑计，货物出口 ${50+n}、货物进口 60、服务净额 +8、初次收入净额 +4、二次收入净额 −1。求经常账户余额。`,n+1,`经常账户余额为 ${50+n} − 60 + 8 + 4 − 1 = ${1+n} 十亿英镑。`)
 ]];
 function get(id){
+ if(extras.has(id))return extras.get(id);
  if(!Number.isInteger(id)||id<0||id>=1000)throw Error('Invalid question ID');
  const unit=Math.floor(id/100),j=id%100,advanced=j>=80;
  const family=advanced?10+Math.floor((j-80)/5):Math.floor(j/8),v=advanced?(j-80)%5:j%8;
@@ -205,26 +239,37 @@ function get(id){
  return {id,unit,family,advanced,code:contentCode,revision:REV,syllabus:UNITS[unit].syllabus,topic:item.topic,en:item.en,zh:item.zh,why:item.why,options:o,correct:o.indexOf(fmt(a))};
 }
 function draw(units,seed,advanced,used=[]){
- const allowed=clean(units),span=advanced?20:80,off=advanced?80:0;
- const distinct=new Set(used.map(i=>Math.floor(i/100)));
- const newUnits=allowed.filter(i=>!distinct.has(i));const pool=newUnits.length?newUnits:allowed;
- const idx=hash(seed^0xa61b1)%pool.length;
- const start=hash(seed^0xb240dd)%span;
- for(let x=0;x<pool.length;x++)for(let j=0;j<span;j++){
-  const i=pool[(idx+x)%pool.length]*100+off+(start+13*j)%span;
-  if(used.indexOf(i)===-1)return i
+ const eligible=clean(units).map(id=>UNITS[id]).filter(u=>u.normal.length);
+ const recent=used.slice(-48).filter(has);
+ const mode=advanced&&eligible.some(u=>u.advanced.length)?'advanced':'normal';
+ const unitsWithData=eligible.filter(u=>u[mode].length);
+ if(!unitsWithData.length)throw Error('Empty question pool');
+ // Rotate through the selected units and the original question families before
+ // repeating. A small pool repeats its least recent item once exhausted.
+ const last=new Map(),topics=new Set(),seen=new Map();
+ recent.forEach((id,index)=>{
+  last.set(id,index);seen.set(unitOf(id),index);
+  if(typeof id==='number')topics.add(id-id%100%8);
+ });
+ const earliest=Math.min(...unitsWithData.map(u=>seen.get(u.id)??-1));
+ const fresh=unitsWithData.filter(u=>(seen.get(u.id)??-1)===earliest);
+ const u=fresh[hash(seed^0xa61b1)%fresh.length],choices=u[mode],start=hash(seed^0xb240dd)%choices.length;
+ let best,lowest=Infinity;
+ for(let j=0;j<choices.length;j++){
+  const id=choices[(start+j)%choices.length];
+  if(!last.has(id)&&!(mode==='normal'&&typeof id==='number'&&topics.has(id-id%100%8)))return id;
+  const score=last.get(id)??-1;
+  if(score<lowest){best=id;lowest=score}
  }
- return allowed[0]*100+off+start;
+ return best;
 }
-function queue(units,seed){
- let active=clean(units),ids=[],taken=[];
- for(let i=0;i<4;i++){
-  const id=draw(active,hash(seed+723*i),false,taken);
-  ids.push(id);
-  const start=id-id%100%8;
-  for(let k=0;k<8;k++)taken.push(start+k)
- }
+function extend(ids,units,seed,used=[]){
+ ids.push(draw(units,hash(seed+723*ids.length),false,used.concat(ids.slice(-48))));
+}
+function queue(units,seed,used=[]){
+ const ids=[];
+ for(let i=0;i<4;i++)extend(ids,units,seed,used);
  return ids;
 }
 function validAnswer(id,choice){return Number.isInteger(choice)&&choice>=0&&choice<4&&get(id).correct===choice}
-module.exports={REV,SUB,UNITS,ALL,hash,get,draw,queue,validUnits,clean,validAnswer};
+module.exports={REV,SUB,UNITS,subjects,unitOf,has,extend,ALL,hash,get,draw,queue,validUnits,clean,validAnswer};

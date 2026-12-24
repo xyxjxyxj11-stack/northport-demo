@@ -10,20 +10,25 @@ function merge(a,b){
 }
 function stats(data){
  let byUnit=B.ALL.map(()=>({good:0,n:0,missed:[],ids:new Set()})),good=0;
+ let total=0;
  const missed=new Map(),ids=new Set();
  for(let a of data){
-  if(!Number.isInteger(a.id)||a.id<0||a.id>=1000)continue;
-  let u=byUnit[Math.floor(a.id/100)];u.n++;u.ids.add(a.id);ids.add(a.id);
+  if(!B.has(a.id))continue;
+  total++;let u=byUnit[B.unitOf(a.id)];u.n++;u.ids.add(a.id);ids.add(a.id);
   let ok=B.validAnswer(a.id,a.pick);
   if(ok){good++;u.good++;missed.delete(a.id)}else missed.set(a.id,a)
  }
- for(const e of missed.values())byUnit[Math.floor(e.id/100)].missed.push(e);
- return {total:data.length,good,byUnit,seen:ids.size,missed:[...missed.values()].reverse()};
+ for(const e of missed.values())byUnit[B.unitOf(e.id)].missed.push(e);
+ return {total,good,byUnit,seen:ids.size,missed:[...missed.values()].reverse()};
 }
 class Learner{
  constructor(kit){
   this.kit=kit;
   this.pref=Object.assign({units:B.ALL.slice(),difficulty:1,quick:true,sound:true,played:0,wins:0,tempo:1,seenTip:false},load(kit,PROFILE,{}));
+  // A first-generation "all" preference includes new courses too. Resumed games
+  // restore their own unit IDs, independent of this next-game preference.
+  if(!this.pref.ial2&&this.pref.units?.length===10&&B.validUnits(this.pref.units)&&this.pref.units.every(id=>id<10))this.pref.units=B.ALL.slice();
+  this.pref.ial2=true;
   this.pref.units=B.clean(this.pref.units);
   const saved=load(kit,LOG,{});
   this.log=Array.isArray(saved.log)?saved.log:[];
@@ -40,7 +45,8 @@ class Learner{
  remote(obj){this.session=obj;return save(this.kit,RESUME,obj)}
  record(key,id,pick,mode){
   if(this.log.some(a=>a.key===key))return;
-  this.log=merge(this.log,[{key,id,pick,mode,ts:Date.now(),v:B.REV}]);
+  const ts=Math.max(Date.now(),(this.log[this.log.length-1]?.ts||0)+1);
+  this.log=merge(this.log,[{key,id,pick,mode,ts,v:B.REV}]);
   this.summary=stats(this.log);this.store();this.sync()
  }
  clear(){

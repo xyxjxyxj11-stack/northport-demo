@@ -14,10 +14,11 @@ function pause(a){
  const {x,y,w,h,cx,bottom,top}=u.frame(net?'对局菜单':'远航已暂停',net?'在线对战仍在继续，关闭菜单即可返回。':'本场已自动保存在这台设备，可稍后继续。',495,489,()=>a.close());
  const bx=x+38,bw=w-76;
  u.button('continue','返回战局',bx,top+9,bw,59,()=>a.close(),{gold:true,sym:'play',size:20});
- u.button('help','玩法指南',bx,top+82,bw,53,()=>a.pop('help'),{size:18,sym:'help'});
+ if(!net)u.button('save','保存并返回首页',bx,top+82,bw,53,()=>{if(a.backup())a.home();else a.toast('保存失败，请检查浏览器存储空间')},{size:20,sym:'anchor',on:true});
+ else u.button('help','玩法指南',bx,top+82,bw,53,()=>a.pop('help'),{size:18,sym:'help'});
  u.button('sound',a.pref.sound?'音乐与音效 · 开':'音乐与音效 · 关',bx,top+148,bw,53,()=>a.toggleSound(),{size:18,sym:a.pref.sound?'audio':'quiet'});
  if(net&&a.sim.quick)u.text('控住两岛，累计 100 秒即可获胜',cx,top+241,17,C.aqua);else if(net)u.button('stats','查看双方进度',bx,top+214,bw,53,()=>a.pop('progress'),{sym:'flag',size:18});
- else u.button('save','保存并返回主菜单',bx,top+214,bw,53,()=>{a.backup();a.home()},{size:18,sym:'anchor'});
+ else u.button('help','玩法指南',bx,top+214,bw,53,()=>a.pop('help'),{size:18,sym:'help'});
  u.button('surrender','认输并结算',bx,top+284,bw,53,()=>a.pop('quit'),{danger:true,size:18})
 }
 const HELP=[
@@ -34,9 +35,9 @@ const HELP=[
   [7,'科技','研究院自动开启首项，记得手动续研。完成 5 项后建星港，控制至少一座核心岛累计供能 90 秒。']
  ]],
  ['学科与好友约战','开局前自由选择科目和单元。对手可选择不同内容。',[
-  [8,'随时挑战','每局有 4 次自选时机的短题，战局继续。收起题卡可以先调度，再点「学科挑战」回到原题。'],
-  [5,'适度奖励','答对加 45 金币，正在研究时改为缩短最多 6 秒。答错或跳过只用掉这次机会，均不扣资源。'],
-  [11,'战后再练','点「战后进阶」练习相关单元。在「学习日志」可查看各单元进度，重做错题并阅读中文解析。'],
+  [8,'随时挑战','题量不限，答题时战局继续。收起题卡可以先调度舰队，再点「答题」回到原题。'],
+  [5,'适度奖励','优先加速整备、建造和科研，再获顺风或金币。连对三题加成封顶，答错冷却 5 秒。'],
+  [11,'战后再练','点「战后练习」练习相关单元。在「学习日志」可查看各单元进度，重做错题并阅读中文解析。'],
   [10,'与好友对战','好友各自准备后实时开局。每人首次掉线最多保护 30 秒，超时后战局继续，原有指令保留。']
  ]]
 ];
@@ -48,7 +49,7 @@ function friends(a){
 }
 function shortHelp(a){
  const u=a.ui,{x,y,w,top,cx,bottom}=u.frame('三分钟夺岛',a.renderer&&!a.disable3d?'拖海面旋转，双指缩放。点右侧帆船跟随舰队，点左侧罗盘回到全图。':'点一下就能派船，港口会自动造船和升级。',670,464,()=>a.close());
- const rows=[[10,'点岛派船','抢北港、星盘岛和金穗岛。点岛自动派队，或先选船队再点岛。'],[2,'守住两座','同时占住两座就开始得分。先累计 100 秒就赢，3 分钟到时得分高的一方赢。'],[8,'自选答题','答对能提速，答错不扣分。战局继续，随时收起题卡指挥舰队。']];
+ const rows=[[10,'点岛派船','抢北港、星盘岛和金穗岛。点岛自动派队，或先选船队再点岛。'],[2,'守住两座','同时占住两座就开始得分。先累计 100 秒就赢，3 分钟到时得分高的一方赢。'],[8,'自选答题','答对加速整备、造船或科研，空闲获顺风。连对三题加成封顶，答错冷却 5 秒。']];
  for(let i=0;i<rows.length;i++){
   const [icon,title,body]=rows[i],cy=top+39+i*87;
   u.round(x+28,cy-39,w-56,78,9,'#0b263d');
@@ -79,7 +80,7 @@ function noServer(a){
  const u=a.ui,{x,y,top,bottom,cx}=u.frame('当前是离线试玩版','',590,333,()=>a.close());
  const msg=w?'这个微信体验包尚未连接房间服务。连接服务器后即可邀请好友，也能在不同设备继续学习。':'双击试玩包里的「启动联机.cmd」可在同一台电脑用两个窗口对战。手机与电脑连接同一 Wi-Fi 后，可用「局域网联机.cmd」显示加入二维码。';
  u.para(msg,x+31,top+18,528,18.5,C.text,29);
- u.text('人机对战、五科练习与本机存档都可以离线使用。',x+31,bottom-95,16.5,C.aqua,'left',false);
+ u.text('人机对战、六科练习与本机存档都可以离线使用。',x+31,bottom-95,16.5,C.aqua,'left',false);
  u.button('ok','知道了',cx-111,bottom-63,222,55,()=>a.close(),{gold:true})
 }
 function shareDemo(a){

@@ -16,22 +16,39 @@ test('classic construction, production and research work without a question',()=
  assert.equal(M.issue(g,0,{kind:'move',to:2,k:2}),'');
  run(g,38);assert.equal(g.ports[2].owner,0)
 });
-test('classic: four correct answers save 24 seconds. Wrong and skipped answers cost nothing',()=>{
- const games=[0,1,2].map(x=>M.create(111,-1));
- for(const [j,g] of games.entries()){
-  M.issue(g,0,{kind:'build',i:3});run(g,23);
-  if(j===0)continue;
-  for(let i=0;i<4;i++){
-   assert.ok(M.challenge(g,0,i,j===2));
-   assert.equal(M.challenge(g,0,i,true),null)
-  }
-  assert.equal(M.challenge(g,0,4,true),null)
+test('no slot cap, streak bonus caps after the third answer; no duplicate rewards',()=>{
+ const g=M.create(111,-1);M.issue(g,0,{kind:'build',i:3});run(g,23);
+ const a=g.players[0];
+ for(let i=0;i<7;i++){
+  const left=a.res.left;
+  const result=M.challenge(g,0,i,true);
+  assert.ok(result.reward.includes('科研'));
+  assert.equal(left-a.res.left,Math.min(i+6,8));
+  assert.equal(M.challenge(g,0,i,true),null)
  }
- const [first,second,third]=games.map(g=>g.players[0]);
- assert.equal(first.gold,second.gold);assert.equal(first.res.left,second.res.left);
- assert.equal(first.gold,third.gold);assert(Math.abs(first.res.left-third.res.left-24)<.00001);
- for(let g of games)run(g,56);
- assert.equal(first.tech,0);assert.equal(second.tech,0);assert.equal(third.tech,1)
+ assert.equal(a.challenges,7);assert.equal(a.correct,7)
+});
+test('wrong answer blocks only questions for five seconds, even at x8 speed',()=>{
+ const g=M.create(32,-1),m=g.players[0],gold=m.gold;
+ M.challenge(g,0,0,false);
+ assert.equal(m.quizWait,5);assert.equal(m.gold,gold);
+ assert.equal(M.issue(g,0,{kind:'move',k:1,to:2}),'');
+ for(let i=0;i<199;i++)M.step(g,8);
+ assert.equal(M.challenge(g,0,1,true),null);assert.equal(m.challenges,1);
+ M.step(g,8);assert.equal(m.quizWait,0);
+ assert.ok(M.challenge(g,0,1,true));assert.equal(m.streak,1);
+ M.challenge(g,0,2,false,true);assert.equal(m.streak,0);assert.equal(m.quizWait,0);
+});
+test('repair takes precedence over shipbuilding; restored ships can sail immediately',()=>{
+ const g=M.create(7,-1,true),s=g.ships[0],m=g.players[0];
+ Object.assign(s,{back:10,hp:0,at:-2});
+ assert.match(M.challenge(g,0,0,true).reward,/整备/);assert.equal(s.back,4);
+ assert.equal(m.build.left,36);M.challenge(g,0,1,true);assert.equal(s.at,0);assert.equal(s.hp,100);
+ assert.equal(M.issue(g,0,{kind:'move',k:0,to:2}),'');
+ assert.match(M.challenge(g,0,2,true).reward,/造船/);assert.equal(m.build.left,28);
+ run(g,150);assert.equal(m.res,null);
+ for(let i=3;i<10;i++)M.challenge(g,0,i,true);
+ assert.equal(m.boostUntil,g.t+20);
 });
 test('autopilot dispatch, manual override, return and wind cooldown',()=>{
  const g=M.create(11,-1);assert.equal(M.issue(g,0,{kind:'move',k:-1,to:3}),'');
@@ -90,7 +107,7 @@ test('quick: only three islands, automatic ship and research, 100 seconds wins, 
  run(g,150);assert.equal(g.end.w,0);assert(g.t<=180&&g.t>=100);assert(m.tech>=1);assert.equal(m.challenges,0);
  const q=M.create(12,-1,true);run(q,180);assert.equal(q.end.at,180);assert.equal(q.end.w,-1);
  const s=M.create(77,-1,true),before=s.players[0].build.left;
- const win=M.challenge(s,0,0,true);assert.equal(s.players[0].build.left,before-3);assert.ok(win.reward);
+ const win=M.challenge(s,0,0,true);assert.equal(s.players[0].build.left,before-6);assert.ok(win.reward);
  const saved=JSON.parse(JSON.stringify(s));assert.deepEqual(run(s,40),run(saved,40))
 });
 test('500 seeded lightweight bot games reach a finite result with legal actions',()=>{

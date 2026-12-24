@@ -92,7 +92,7 @@ function home(a){
  mini('journal','学习日志',cx+6*scale,8,()=>{a.view='journal';a.page=0});
  topActions(a);
  if(u.live)sunlight(a);else u.text('北港群岛   /   01',w-27-a.safe,h-a.bottom-26,15,'#f6eacb','right',true);
- u.text(a.renderer&&!a.renderer.lost&&!a.disable3d?'3D   /   3.0':'轻量海图   /   3.0',25+a.safe,h-a.bottom-24,14,'#c1dbdf','left',true);
+ u.text(a.renderer&&!a.renderer.lost&&!a.disable3d?'3D   /   3.1':'轻量海图   /   3.1',25+a.safe,h-a.bottom-24,14,'#c1dbdf','left',true);
 }
 function pane(a,w0,h0,stage=''){
  const u=a.ui,w=Math.min(u.w-62-2*a.safe,w0),h=Math.min(u.h-42-a.bottom-a.top,h0);
@@ -114,45 +114,67 @@ function celebrate(u,x,y,r){
   u.rect(-2.4,-5.1,4.8,10.2,[C.gold,C.orange,C.aqua][j%3]);c.restore()
  }
 }
-function units(a,x,y,w,h){
- let u=a.ui,s=a.pref.units;
- const gap=10,bw=Math.min(100,w*.23),each=h/5;
- for(let j=0;j<5;j++){
-  const row=y+each*j,sy=row+each*.5,sub=B.SUB[j],active=s.includes(2*j)||s.includes(2*j+1);
-  u.round(x,row+3,w,each-6,10,active?'rgba(51,114,144,.32)':'rgba(1,15,33,.36)');
-  const ink=['#8fe0ff','#ccbaef','#94ddbf','#f7cd80','#f5aa8e'][j];
-  u.round(x+11,sy-18,38,36,9,'rgba(3,18,36,.6)',active?ink:'#45647b');
-  if(!u.model('subject'+j,x+30,sy+1,35))u.text(['∑','λ','C','£','%'][j],x+30,sy+1,22,ink,'center',true,0,numfont);
-  u.text(sub[0],x+61,sy-9,19,active?C.text:C.soft,'left');
-  u.text(sub[1],x+61,sy+11,12.6,C.soft,'left',false,w-2*bw-84);
-  u.hit('subject'+j,x,row,w-bw*2-gap-10,each,()=>a.toggleUnit(String(j)),'只选'+sub[0]);
-  for(let k=0;k<2;k++){
-   const id=j*2+k,yes=s.includes(id),xx=x+w-(2-k)*(bw+gap);
-   u.button('unit'+id,(yes?'✓  ':'')+sub[3+k],xx,sy-(each-15)/2,bw,each-15,()=>a.toggleUnit(id),{on:yes,size:17,col:C.soft,r:7});
+function unitPanel(a,x,y,w,h,review=false){
+ const u=a.ui,chosen=a.pref.units,active=a.subject??B.UNITS[chosen[0]].subject;
+ const tabs=Math.round(w*.266),rh=h/6,l=x+tabs+14,span=w-tabs-14;
+ B.subjects.forEach((list,i)=>{
+  const top=y+i*rh,on=active===i,count=list.filter(unit=>chosen.includes(unit.id)).length;
+  const c=on?C.gold:count?C.aqua:C.soft;
+  u.round(x,top+2,tabs,rh-6,9,on?'#205979':'#0a253e',on?C.gold:'#2a5067',on?1.7:1);
+  if(!u.model('subject'+i,x+24,top+rh/2,Math.min(37,rh-12)))u.text(['∑','λ','C','£','%','B'][i],x+24,top+rh/2,20,c);
+  u.text(B.SUB[i][0],x+46,top+rh/2,18,on?C.gold:C.text,'left');
+  u.text(count+'/'+list.length,x+tabs-10,top+rh/2,14.5,c,'right');
+  u.hit('subject'+i,x,top,tabs,rh,()=>{a.subject=i},B.SUB[i][0]+' · 已选 '+count);
+ });
+ const list=B.subjects[active],top=y+58;
+ if(review){
+  u.text(B.SUB[active][0]+'  ·  已练 / 总题数',l,y+24,17,C.aqua,'left');
+  u.text('点击单元练习',x+w,y+24,15,C.soft,'right')
+ }else{
+  const qw=(span-16)/3;
+  for(const [i,key] of ['scope','AS','A2'].entries()){
+   const subset=list.filter(q=>i===0||q.stage===key);
+   u.button(key,['只选'+B.SUB[active][0],'只选 AS','只选 A2'][i],l+(qw+8)*i,y,qw,42,()=>a.toggleUnit(key),{size:16,on:subset.length===chosen.length&&subset.every(q=>chosen.includes(q.id))});
   }
  }
+ const cols=list.length>6?3:2,rows=Math.max(2,Math.ceil(list.length/cols));
+ const cw=(span+8)/cols,ch=Math.min(112,(h-54)/rows);
+ list.forEach((unit,i)=>{
+  const {id,stage,code,long}=unit,xx=l+i%cols*cw,yy=top+Math.floor(i/cols)*ch;
+  const bw=cw-8,bh=ch-10,on=chosen.includes(id),label=code+' · '+stage;
+  const key=(review?'reviewUnit':'unit')+id;
+  const earned=a.learn.summary.byUnit[id].ids.size,total=unit.normal.length+unit.advanced.length;
+  u.round(xx,yy,bw,bh,9,on?'#18485e':'#09233b',u.hover===key?C.gold:on?C.aqua:'#45647b',1.3);
+  u.text((on&&!review?'✓ ':'')+label,xx+bw/2,yy+bh*.32,18,on?C.mint:C.text,'center',true,bw-12);
+  u.text(review?earned+' / '+total:long,xx+bw/2,yy+bh*.68,15.5,C.soft,'center',false,bw-12);
+  if(review)u.bar(xx+12,yy+bh-12,bw-24,5,earned/total,C.aqua);
+  u.hit(key,xx,yy,bw,bh,()=>{
+   if(!review){a.toggleUnit(id);return}
+   a.drill(false,null,'',[id])
+  },(review?'练习':on?'已选':'选择')+unit.name+' '+label+' '+long)
+ });
 }
 function prepare(a){
  background(a);
  const u=a.ui,{x,y,w,h,end,bottom}=pane(a,1030,549),side=w*.409,lw=w-side-59;
  const mood=a.mode==='ai',join=a.mode==='join';
  u.text('选择学科与单元',x+28,y+38,25,C.gold,'left');
- u.text('可多选。点科目名只练该科，点单元单独切换。',x+28,y+75,15.3,C.soft,'left',false,lw);
- u.button('all','全选',x+lw-53,y+17,78,40,()=>a.toggleUnit('all'),{size:16,on:a.pref.units.length===10});
- units(a,x+25,y+96,lw,h-168);
+ u.text('左侧切换学科。全选时点一个单元即可单练，再点可多选。',x+28,y+75,15.3,C.soft,'left',false,lw);
+ u.button('all','全选',x+lw-53,y+17,78,40,()=>a.toggleUnit('all'),{size:16,on:a.pref.units.length===B.ALL.length});
+ unitPanel(a,x+25,y+96,lw,h-168);
  const n=a.pref.units.length;
  u.text('已选 '+n+' 个单元',x+29,bottom-38,17,C.aqua,'left');
- u.text(n*80+' 道短题   /   '+n*20+' 道进阶题',x+lw+21,bottom-38,15,C.soft,'right');
+ u.text(a.pref.units.reduce((count,id)=>count+B.UNITS[id].normal.length+B.UNITS[id].advanced.length,0)+' 道练习题',x+lw+21,bottom-38,15,C.soft,'right');
  const left=end-side,mid=left+side/2-10,bw=side-56,bx=mid-bw/2;
  u.line(left-6,y+24,left-6,bottom-24,'#466980');
  u.roundBtn('close','x',end-35,y+35,19,()=>a.home(),'返回主菜单');
- const id=a.subject??Math.floor(a.pref.units[0]/2);
+ const id=a.subject??B.UNITS[a.pref.units[0]].subject;
  const size=Math.min(161,h-362),yy=y+size+36;
- const mixed=n===10;
+ const mixed=n===B.ALL.length&&a.subject==null;
  const mini=mixed?(mood?'isle0':'airship'):'subject'+id;
  if(!u.exhibitAt(mini,mid,y+size*.5+21,size))u.sprite('isles',mood?0:4,mid,y+size*.5+12,size*.83);
  const mode=mood?'人机对战':join?'接受好友邀请':'好友约战 · 1v1';
- const specific=n<=2&&a.pref.units.every(v=>Math.floor(v/2)===id);
+ const specific=a.pref.units.every(v=>B.UNITS[v].subject===id);
  u.text(mode+(u.live&&!mixed&&specific?'  ·  '+B.SUB[id][0]:''),mid,yy+12,22,C.text,'center',true,bw);
  if(!mood)u.text(join?'房间号  '+a.pin:'双方可以选择不同科目',mid,yy+47,16,C.soft);
  if(mood){
@@ -233,24 +255,13 @@ function journal(a){
  u.rule(x+25,y+70,w-50,'#cbad71');
  const vals=[['已练题目',s.seen],['答题正确率',s.total?Math.round(s.good/s.total*100)+'%':'—'],['待复习',s.missed.length],['完成对局',a.pref.played]];
  vals.forEach(([t,n],i)=>{const xx=l+lw*(i+.5)/4;u.text(n,xx,y+111,28,i===2?C.gold:C.text);u.text(t,xx,y+141,15,C.soft)});
- const bh=(h-204)/5;
- for(let i=0;i<5;i++){
-  const yy=y+171+i*bh;
-  u.round(l,yy,lw,bh-6,8,'rgba(3,20,38,.37)');
-  u.text(B.SUB[i][0],l+15,yy+bh/2-3,18,C.text,'left');
-  for(let j=0;j<2;j++){
-   let unit=B.UNITS[i*2+j],r=s.byUnit[unit.id],xx=l+76+j*(lw-80)/2,bw=(lw-94)/2;
-   u.text(unit.code+' · '+r.ids.size+'/100',xx+5,yy+bh*.33,14.5,C.soft,'left');
-   u.bar(xx+4,yy+bh*.6,bw-12,7,r.ids.size/100,C.aqua);
-   u.hit('reviewUnit'+unit.id,xx,yy,bw,bh-6,()=>a.drill(false,B.draw([unit.id],Date.now(),false,a.learn.log.slice(-12).map(v=>v.id))),'练习'+unit.name+unit.code)
-  }
- }
+ unitPanel(a,l,y+171,lw,h-195,true);
  u.line(rx-15,y+92,rx-15,bottom-27,'#416078');
  const cx=rx+rw/2;if(!u.exhibitAt('book',cx,y+146,135))u.icon(8,cx,y+137,109);
  u.text('点左侧单元可随时练习',cx,y+231,16,C.soft);
  u.text('范围 · 已选 '+a.pref.units.length+' 个单元',cx,y+259,15,C.soft);
  u.button('practice','短题练习',rx+10,bottom-262,rw-20,54,()=>a.drill(false),{size:19,gold:true});
- u.button('advanced','进阶练习',rx+10,bottom-198,rw-20,54,()=>a.drill(true),{size:19});
+ u.button('advanced',a.pref.units.some(id=>B.UNITS[id].advanced.length)?'进阶练习':'混合复习',rx+10,bottom-198,rw-20,54,()=>a.drill(true),{size:19});
  u.button('mistakes','错题本  '+s.missed.length,rx+10,bottom-134,rw-20,54,()=>{a.page=0;a.pop('mistakes')},{size:18});
  u.text('清除学习记录',cx,bottom-40,15,C.soft);u.hit('clear',rx+15,bottom-66,rw-30,46,()=>a.pop('reset'),'清除学习记录')
 }
@@ -273,11 +284,11 @@ function quickResult(a){
  u.rule(x+34,y+297,w-68,'#9e946c');
  u.text('夺岛 '+me.captures+' 次     ·     答对 '+me.correct+' / '+a.answers.filter(r=>r.pick>=0).length+' 题',mid,y+331,18,C.text);
  const missed=a.answers.find(r=>!r.ok&&r.pick>=0);
- u.text(missed?'推荐复习   '+B.UNITS[Math.floor(missed.id/100)].name+' · '+B.get(missed.id).topic:win?'下一局可以点「选科设置」换一门学科。':'小提示   把两队派往同一座岛，可以更快夺回它。',mid,y+365,16,C.soft);
+ u.text(missed?'推荐复习   '+B.UNITS[B.unitOf(missed.id)].name+' · '+B.get(missed.id).topic:win?'下一局可以点「选科设置」换一门学科。':'小提示   把两队派往同一座岛，可以更快夺回它。',mid,y+365,16,C.soft);
  const bw=(w-84)/3;
  u.button('again',a.netPlay?'再约一局':'再来一局',x+30,bottom-88,bw,56,()=>{const net=a.netPlay;a.home();if(net)a.prepare('friends');else a.startAI()},{gold:true,size:20});
  u.button('roundLog','本局题目',x+42+bw,bottom-88,bw,56,()=>a.pop('roundLog'),{size:18});
- u.button('advanced','进阶练习',x+54+2*bw,bottom-88,bw,56,()=>a.drill(true),{icon:8,size:18})
+ u.button('advanced',a.pref.units.some(id=>B.UNITS[id].advanced.length)?'进阶练习':'混合复习',x+54+2*bw,bottom-88,bw,56,()=>a.drill(true),{icon:8,size:18})
 }
 function result(a){
  if(a.sim.quick)return quickResult(a);
@@ -312,6 +323,6 @@ function result(a){
  const bw=(w-94)/3;
  u.button('again',a.netPlay?'再约一局':'再来一局',l,bottom-89,bw,57,()=>{let isNet=a.netPlay;a.home();a.prepare(isNet?'friends':'ai')},{gold:true,size:20});
  u.button('roundLog','本局题目',l+bw+12,bottom-89,bw,57,()=>a.pop('roundLog'),{size:19});
- u.button('advanced','战后进阶',l+2*bw+24,bottom-89,bw,57,()=>a.drill(true),{icon:8,size:19});
+ u.button('advanced','战后练习',l+2*bw+24,bottom-89,bw,57,()=>a.drill(true),{icon:8,size:19});
 }
 module.exports={home,prepare,join,room,journal,result,flourish,background};

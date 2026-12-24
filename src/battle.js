@@ -209,7 +209,7 @@ function notice(a){
  if(m.block)return {text:M.PORTS[m.market].name+'遭封锁 · 夺回集市或点商路改道',col:'#ffb894'};
  if(m.b[5]&&M.count(g,p)===0)return {text:'星港供能中断 · 占领任意核心据点',col:C.gold};
  if(!m.res&&m.b[3]&&m.tech<5&&Math.floor(g.t)%18<9)return {text:'新科技可研究 · 点「科研」选择下一项',col:C.aqua};
- if(m.challenges===0&&g.t>40&&g.t<70)return {text:'答题能加速研究或领取金币，战局持续进行',col:C.aqua};
+ if(m.challenges===0&&g.t>40&&g.t<70)return {text:'答题加速造船、整备或科研，战局持续进行',col:C.aqua};
  if(m.hold>0||e.hold>0)return {text:'领土计时   我方 '+clock(240-m.hold)+'   /   对方 '+clock(240-e.hold)+'   ·   保持 2 座据点'}
  if(g.supply.end-g.t<18)return {text:'物资即将抵达'+M.PORTS[g.supply.node].name+' · 控制该岛可领取',col:C.gold};
  return null
@@ -247,10 +247,10 @@ function toolbar(a,b){
   ['build','建设',2,m.build?Math.ceil(m.build.left)+'s':'港口设施',m.build?1-m.build.left/m.build.full:0],
   ['tech','科研',5,m.res?Math.ceil(m.res.left)+'s':m.tech+' / 5',m.res?1-m.res.left/m.res.full:0],
   ['trade','商路',4,m.block?'被封锁':m.delivered+' / 600',m.trade],
-  ['challenge','学科挑战',8,m.challenges===4?'查看记录':(4-m.challenges)+' 次机会',0]
+  ['challenge','答题',8,m.quizWait>0?'冷却 '+Math.ceil(m.quizWait)+'s':M.bonus(g,p).name+'奖励',0]
  ];
  cards.forEach(([id,title,img,sub,percent],i)=>{
-  const x=start+(cw+gap)*i,z=i===3?right-x:cw,on=i===3&&m.challenges<4;
+  const x=start+(cw+gap)*i,z=i===3?right-x:cw,on=i===3&&!m.quizWait;
   u.shape(x,y,z,ht,9,u.color(y,ht,on?'#285769':'#224960',on?'#142d42':'#0a233b'),on||u.hover===id?C.gold:'#678da2',on?1.8:1.1);
   const iconSize=Math.min(53,z*.42);
   u.icon(img,x+z*.24,y+ht*.46,iconSize);

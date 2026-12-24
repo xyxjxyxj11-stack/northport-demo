@@ -63,11 +63,12 @@ function quickHud(a,b){
  const wind=start+3*(cw+gap),cd=Math.ceil(m.boostReady-g.t);
  const w1=cw*1.21;
  u.button('boost',cd>0?'顺风 '+cd+'s':'顺风',wind,y,w1,ht,()=>{if(cd>0){a.toast('顺风冷却中');return}a.cmd({kind:'boost'});a.toast('全队提速并恢复士气','good')},{size:20,icon:9,iconScale:.69,muted:cd>0});
- const xq=wind+w1+gap,rest=start+span-xq,question=m.challenges<4;
- u.button('challenge',question?'答题加速':'本局题目',xq,y,rest,ht,()=>a.ask(),{gold:question,size:21,icon:8,iconScale:.83,arrow:true});
- if(question){
-  const dot=xq+rest-9;
-  u.dot(dot,y+8,13,'#943c23','#ffe8b1',1.4);u.text(4-m.challenges,dot,y+8,15,C.text)
+ const xq=wind+w1+gap,rest=start+span-xq,wait=Math.ceil(m.quizWait||0);
+ const effect=M.bonus(g,p),label=wait?'答题冷却 '+wait+'s':effect.name==='顺风'?'答题获顺风':'答题加速'+effect.name;
+ u.button('challenge',label,xq,y,rest,ht,()=>a.ask(),{gold:!wait,muted:!!wait,size:21,icon:8,iconScale:.78,arrow:true});
+ if(m.streak>1){
+  const dot=xq+rest-36;
+  u.round(dot-35,y-12,70,25,12,'#943c23','#ffe8b1',1.4);u.text(m.streak+' 连对',dot,y+1,14,C.text)
  }
 }
 module.exports={quickHud};

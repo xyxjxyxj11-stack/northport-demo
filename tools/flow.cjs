@@ -7,14 +7,14 @@ const {browser,view}=require('./browser.cjs'),assert=require('node:assert/strict
   const save=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('np.skirmish.v2')));
   const journal=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('np.log.v3')));
   await click('friends');await click('ok');
-  await click('settings');await click('subject0');await click('unit1');await click('start');await wait('challenge');
-  const game=await save();assert(game.ids.every(i=>i<80));assert.equal(game.sim.quick,true);
+  await click('settings');await click('subject0');await click('unit0');await click('start');await wait('challenge');
+  const game=await save();assert(game.ids.every(i=>B.unitOf(i)===0));assert.equal(game.sim.quick,true);
   await click('challenge');await click('translate');
   const before=(await labels()).filter(s=>s.startsWith('option'));
   await click('close');await click('ship0');await click('port4');await click('challenge');
   const after=(await labels()).filter(s=>s.startsWith('option'));
   assert.deepEqual(before,after);assert.equal(await zone('translate').textContent(),'收起翻译');
-  const id=game.ids[0];await click('option'+((B.get(id).correct+1)%4));await click('next');await click('skip');
+  const id=game.ids[0];await click('option'+((B.get(id).correct+1)%4));await p.waitForFunction(()=>document.querySelector('[data-action=next]')?.textContent==='下一题',null,{timeout:13000});await click('next');await click('skip');
   await click('challenge');await click('option'+B.get(game.ids[2]).correct);await click('back');
   let mid=await save();assert.equal(mid.answers.length,3);assert.equal(mid.sim.players[0].correct,1);
   assert.equal(mid.sim.players[0].moves,1);

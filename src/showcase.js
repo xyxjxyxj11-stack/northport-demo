@@ -72,6 +72,17 @@ function pose(u,d){
    add('bar'+j,m=>m.box(0,0,0,.301,1,.428,['#2494d2','#19b6b9','#fd9142','#ffbf33'][j],.027),mul(r,bar))
   }
   add('trend',prop.arrow,mul(r,model(0,.122+.064*sin(t*2.017),.022)))
+ }else if(kind==='subject5'){
+  // DNA double helix, with two separate backbones and paired bases.
+  add('helix',m=>{
+   const point=(j,i)=>[.43*cos(j*.53+i*Math.PI),j*.14,.43*sin(j*.53+i*Math.PI)];
+   for(let j=-6;j<=6;j++)for(let i=0;i<2;i++){
+    const v=point(j,i),color=i?'#42dce1':'#ffbb5b';
+    if(j<6)m.beam(v,point(j+1,i),.052,color,7);
+    prop.orb(m,...v,.072,color);
+    m.beam(v,[0,v[1],0],.039,(j+i)%2?'#ffe3ae':'#74f5ac',6);
+   }
+  },model(0,0,0,1,t*.912,.187,-.282))
  }else if(kind==='coin'){
   add(kind,prop.coin,model(0,0,0,1.936,.716*sin(t*1.67),1.082))
  }else if(kind==='wood'){

@@ -41,7 +41,7 @@ function rnd(g){g.rng=(Math.imul(g.rng,1664525)+1013904223)>>>0;return g.rng/429
 function team(side){
  return {gold:260,wood:135,b:[0,0,0,0,0,0],build:null,tech:0,res:null,delivered:0,trade:0,
   market:5+side,hold:0,siege:0,bestSiege:0,launch:0,boostUntil:0,boostReady:0,
-  challenges:0,correct:0,flotsam:0,moves:0,captures:0,retreats:0,totalGold:0,totalWood:0,
+  challenges:0,correct:0,streak:0,quizWait:0,flotsam:0,moves:0,captures:0,retreats:0,totalGold:0,totalWood:0,
   spent:0,deliveryValue:0,income:[1.12,.6],block:false};
 }
 function addShip(g,p){
@@ -124,7 +124,7 @@ function issue(g,p,m){
   }
   case 'boost':{
    if(g.t<a.boostReady)return '顺风正在恢复';
-   a.boostReady=g.t+(g.quick?42:70);a.boostUntil=g.t+(g.quick?10:14);
+   a.boostReady=g.t+(g.quick?42:70);a.boostUntil=Math.min(g.t+20,Math.max(a.boostUntil,g.t)+(g.quick?10:14));
    for(const s of mines(g,p))if(!s.back)s.hp=Math.min(100,s.hp+18);
    event(g,'boost',p,'顺风 · 全队恢复士气并加速 '+(g.quick?10:14)+' 秒',p);return '';
   }
@@ -132,25 +132,38 @@ function issue(g,p,m){
   default:return '无效指令';
  }
 }
+// Display the same effect we would grant at this point in the simulation.
+function bonus(g,p){
+ const a=g.players[p],extra=Math.min(2,a.streak||0);
+ const ship=mines(g,p).filter(s=>s.back>0).sort((a,b)=>b.back-a.back)[0];
+ if(ship)return {name:'整备',ship,seconds:Math.min(ship.back,6+extra)};
+ const work=a.build||a.res;
+ if(work&&work.left>0)return {name:a.build?(a.build.i===0?'造船':'建造'):'科研',work,seconds:Math.min(work.left,6+extra)};
+ if(g.quick||mines(g,p).some(s=>s.at<0))return {name:'顺风',seconds:Math.max(0,Math.min(5+extra,g.t+20-Math.max(g.t,a.boostUntil)))};
+ return {name:'金币',coins:45+extra*5}
+}
+function repair(g,s,dt){
+ s.back=Math.max(0,s.back-dt);
+ if(s.back<1e-6){s.back=0;s.hp=100;s.at=s.p;event(g,'ready',s.p,FLEET[s.k]+'整备完毕',s.p)}
+}
 // Only an authoritative question check calls this, never a network command.
-function challenge(g,p,slot,ok){
+function challenge(g,p,slot,ok,skip=false){
  const a=g.players[p];
- if(g.end||slot!==a.challenges||slot>=4)return null;
+ if(g.end||slot!==a.challenges||a.quizWait>0)return null;
  a.challenges++;
- if(!ok)return {reward:'',slot};
- a.correct++;
- let reward;
- if(g.quick){
-  const work=a.build||a.res;
-  if(work&&work.left>=1){
-   const seconds=Math.min(Math.floor(work.left+.0001),Math.floor(work.full*.1),6);
-   work.left-=seconds;reward=(a.build?'新船提前 ':'科研提前 ')+seconds+' 秒'
-  }else{
-   a.boostUntil=Math.max(a.boostUntil,g.t)+5;reward='顺风 +5 秒';
-  }
- }else if(a.res&&a.res.left>=1){
-  const seconds=Math.min(6,a.res.full*.1,a.res.left);a.res.left-=seconds;reward='研究加速 '+seconds.toFixed(seconds%1?1:0)+' 秒';
- }else{a.gold+=45;reward='金币 +45'}
+ if(!ok){
+  a.streak=0;
+  if(!skip)a.quizWait=5;
+  return {reward:skip?'':'答题冷却 5 秒',slot}
+ }
+ const {name,ship,work,seconds,coins}=bonus(g,p);
+ a.correct++;a.streak=(a.streak||0)+1;
+ if(ship)repair(g,ship,seconds);
+ else if(work)work.left-=seconds;
+ else if(coins)a.gold+=coins;
+ else a.boostUntil=Math.max(a.boostUntil,g.t)+seconds;
+ const value=coins?'+'+coins:seconds===0?'已满 20 秒':(ship||work?'−':'+')+Number(seconds.toFixed(1))+' 秒';
+ const reward=(a.streak>1?a.streak+' 连对 · ':'')+name+' '+value;
  event(g,'reward',p,'挑战成功 · '+reward);return {reward,slot};
 }
 function income(g,p,dt){
@@ -183,7 +196,7 @@ function income(g,p,dt){
 function navigate(g,dt){
  for(const s of g.ships){
   const a=g.players[s.p];
-  if(s.back>0){s.back=Math.max(0,s.back-dt);if(!s.back){s.hp=100;s.at=s.p;event(g,'ready',s.p,FLEET[s.k]+'整备完毕',s.p)}continue}
+  if(s.back>0){repair(g,s,dt);continue}
   if(s.at<0){
    const v=nodes(g)[s.dest],d=dist(s,v);
    const step=dt*(g.quick?.043:s.k%2===0?.029:.023)*(a.tech>=1?1.15:1)*(!g.quick&&g.ports[2].owner===s.p?1.18:1)*(g.t<a.boostUntil?1.7:1);
@@ -325,9 +338,10 @@ function quickStep(g){
  }
  judge(g)
 }
-function step(g){
+function step(g,rate=1){
  if(g.end)return;
  g.t=++g.tick/5;
+ for(const a of g.players)if(a.quizWait>0)a.quizWait=Math.max(0,Math.round((a.quizWait-STEP/rate)*1000)/1000);
  if(g.quick){quickStep(g);return}
  if(g.ai>=0&&g.t>=g.brain.next)aiAct(g);
  navigate(g,STEP);
@@ -344,4 +358,4 @@ function step(g){
  if(g.t===900)event(g,'phase',-1,'进入 3 分钟加时，仍可直接取胜');
  judge(g)
 }
-module.exports={QUICK_TIME,QUICK_GOAL,QUICK_PORTS,nodes,STEP,NORMAL,END,EXTRA,VERSION,PORTS,NAMES,FLEET,ROUTES,METHODS,BUILDS,TECH,clamp,dist,create,issue,challenge,step,score,weighted,measures,judge,finish,canBuild,price,canStudy,aiAct,count,closest,mines,docked};
+module.exports={QUICK_TIME,QUICK_GOAL,QUICK_PORTS,nodes,STEP,NORMAL,END,EXTRA,VERSION,PORTS,NAMES,FLEET,ROUTES,METHODS,BUILDS,TECH,clamp,dist,create,issue,bonus,challenge,step,score,weighted,measures,judge,finish,canBuild,price,canStudy,aiAct,count,closest,mines,docked};
