@@ -1,0 +1,20 @@
+[
+  {
+    "version": "v3.0.0",
+    "folder": "v3.0.0",
+    "commit": "e6a66e8f6de12f550717ec074edc1873a36c35dd",
+    "sha256": "ce1ef9aaff3a01f0aa07b857872784c0ab0486518bf4a654d246003a202c52c6"
+  },
+  {
+    "version": "v3.1.0",
+    "folder": "v3.1.0",
+    "commit": "514b4bd2be7c23b42949b40a2321d229aba744e7",
+    "sha256": "596756f95783d4b4e25bc7807721020938617a42070888ee978ebe841af3ad52"
+  },
+  {
+    "version": "v3.2.0",
+    "folder": "v3.2.0",
+    "commit": "71f58937035d0d99db6602705e7440454ffdb6d6",
+    "sha256": "52aa7656f3e983e353b7d00342a615c91e2d18f1295865aed3504c4949ae6598"
+  }
+]
