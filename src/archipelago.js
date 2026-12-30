@@ -13,9 +13,10 @@ function scene(cam,t,key,hero=false){
   glass(key,build,matrix,opacity){if(opacity>.002)motes.push({key,build,matrix,opacity})},
   put(key,build,matrix,noShade=false,noMirror=false){draw.push({key,build,matrix,noShade,noMirror})}}
 }
-function port(scene,i,x,z,s,owner=-1,hero=false){
+function port(scene,i,x,z,s,owner=-1,hero=false,body=null){
  const t=scene.time;
  scene.reefs.push([x,z,s]);
+ if(body){x=body.x;z=body.z}
  scene.put('isle'+i+(hero?'hero':''),()=>islandModel(i,hero),model(x,0,z,s));
  if(i===2&&scene.key!=='studio')beacon(scene,x,z,s);
  if(i===4)scene.put('sails',blades,model(x-.082*s,.905*s,z+.244*s,s,0,0,t*.82));
@@ -25,7 +26,8 @@ function port(scene,i,x,z,s,owner=-1,hero=false){
 function craft(scene,p,k,x,z,s,rotation,moving,hero=false,seed=0){
  const t=scene.time+seed,k2=k===2||k===3?k-2:k;
  const angle=Math.sin(t*1.3)*.039;
- if(moving){const base=model(x,0,z,s,rotation);scene.put('wake',wake,base,true,true);spray(scene,base,hero)}
+ // The harbor fly-by has no simulation. Match wakes use the ship's live speed.
+ if(moving&&scene.hero){const base=model(x,0,z,s,rotation);scene.put('wake',wake,base,true,true);spray(scene,base,hero)}
  scene.put('ship'+p+'/'+k2+(hero?'hero':''),()=>vessel(p,k2,hero),
   model(x,(.017+.028*Math.sin(t*2.05))*s,z,s,rotation,angle*1.5,Math.sin(t*1.83)*.034))
 }

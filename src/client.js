@@ -4,6 +4,7 @@ const B=require('./bank'),M=require('./sim');
 const {Learner}=require('./learner'),{Link}=require('./net');
 const {render}=require('./screens');
 const lens=require('./lens');
+const {syncAudio}=require('./sea-audio');
 function seed(){return (Math.random()*0xffffffff)>>>0}
 class Client{
  constructor(kit,images){
@@ -73,8 +74,9 @@ class Client{
   }return false
  }
  visible(state){
-  if(!state){this.backup();if(this.kit.wx)this.net.hide();this.hidden=true;return}
-  this.hidden=false;this.last=Date.now();this.net.received=this.last;this.net.show();this.learn.sync();this.resize()
+  this.hidden=!state;syncAudio(this);
+  if(!state){this.backup();if(this.kit.wx)this.net.hide();return}
+  this.last=Date.now();this.net.received=this.last;this.net.show();this.learn.sync();this.resize()
  }
  backup(){
   if(this.sim&&!this.netPlay&&!this.sim.end&&this.view==='battle'){
@@ -93,20 +95,21 @@ class Client{
    if(this.sim.end)this.finish();
    else if(now-this.prevSave>2600){this.backup();this.prevSave=now}
   }
+  syncAudio(this);
   if(this.dirty||!this.paintAt||now-this.paintAt>=((this.view==='battle'&&!this.paused())?30:48)){
    this.paintAt=now;this.paint();this.dirty=false
   }
  }
- toggleSound(){this.pref.sound=!this.pref.sound;this.kit.sound(this.pref.sound);this.learn.profile()}
+ toggleSound(){this.pref.sound=!this.pref.sound;this.kit.sound(this.pref.sound);syncAudio(this);this.learn.profile()}
  invite(code){
   if(this.view!=='home'||!/^\d{6}$/.test(code||''))return;
   this.pin=code;this.mode='join';this.view='prepare';this.overlay='';
  }
  toast(msg,type='normal',seconds=2.7){this.note={msg,type,until:this.time+seconds};this.dirty=true}
  home(){
-  this.net.stop(true);this.netPlay=false;this.status=null;this.sim=null;this.view='home';this.overlay='';this.question=null;this.pending='';this.note=null;this.speed=1;
+  this.net.stop(true);this.netPlay=false;this.status=null;this.sim=null;this.view='home';this.overlay='';this.question=null;this.pending='';this.note=null;this.speed=1;syncAudio(this);
  }
- pop(name){if(name==='pause')this.backup();if(name==='help')this.helpBack=this.overlay==='pause';this.overlay=name;this.note=null;this.down=null;this.dirty=true;if(name==='help')this.help=0}
+ pop(name){if(name==='pause')this.backup();if(name==='help')this.helpBack=this.overlay==='pause';this.overlay=name;this.note=null;this.down=null;this.dirty=true;if(name==='help')this.help=0;syncAudio(this)}
  close(){
   if(this.overlay==='quit'||this.overlay==='help'&&this.view==='battle'&&this.helpBack){this.pop('pause');return}
   if(this.overlay==='quiz'&&this.question?.practice&&this.question?.back){this.pop(this.question.back);return}
@@ -149,7 +152,8 @@ class Client{
   this.selected=-1;this.overlay='';this.view='battle';this.note=null;
   this.acc=0;this.last=Date.now();this.question=null;this.page=0;this.latest=this.sim.serial;this.finished=false;this.pendingAnswer=false;
   this.replay=[];this.indicators=[];this.dirty=true;this.snapOld=null;this.snapAt=Date.now();
-  this.kit.sfx('sail')
+  syncAudio(this,true);
+  if(!this.sim.tick&&!this.sim.players[this.side].moves)this.kit.sfx('sail')
  }
  startAI(resume){
   const old=resume&&this.learn.saved;
@@ -173,8 +177,9 @@ class Client{
   const fresh=this.view!=='battle'||this.roundId!==m.id;
   const prev=this.sim,oldAnswers=this.answers.length;
   this.sim=m.state;this.netPlay=true;this.status=m.net;this.ids=m.ids;this.units=m.units;this.roundId=m.id;this.speed=1;
+  this.waitSeaFrame=false;
   if(fresh)this.setup();
-  else{this.snapOld=prev;this.snapAt=Date.now();this.checkEvents()}
+  else{this.snapOld=prev;this.snapAt=Date.now();syncAudio(this);this.checkEvents()}
   this.answers=m.answers;
   for(let j=fresh?0:oldAnswers;j<this.answers.length;j++){
    let answer=this.answers[j];this.addRecord(answer);
@@ -199,15 +204,16 @@ class Client{
   const victory=this.sim.end.w===this.side;
   this.pref.played++;if(victory)this.pref.wins++;this.learn.profile();
   if(this.netPlay)this.net.stop(true);else this.learn.local(null);
-  this.kit.sfx(victory?'win':'bell')
+  syncAudio(this);this.kit.sfx(victory?'win':'bell')
  }
  cmd(m,keep=false){
   if(!this.sim||this.sim.end||this.offline||this.status?.paused)return;
   if(this.netPlay){if(!this.net.cmd(m)){this.toast('正在恢复通信');return}}
   else {const msg=M.issue(this.sim,this.side,m);if(msg){this.toast(msg);return}}
   if(!keep)this.overlay='';
-  if(m.kind==='move'){this.selected=-1;this.kit.sfx('sail')}
-  if(m.kind==='build'||m.kind==='research'||m.kind==='boost')this.kit.sfx('bell');
+  if(m.kind==='move')this.selected=-1;
+  if(m.kind==='build'||m.kind==='research')this.kit.sfx('bell');
+  if(!this.netPlay)syncAudio(this);
   if(m.kind==='surrender'&&!this.netPlay)this.finish();
   this.dirty=true;
  }
@@ -264,7 +270,7 @@ class Client{
   if(this.netPlay){this.pendingAnswer=this.net.cmd({kind:'answer',pick,slot:t.slot});return}
   const r=M.challenge(this.sim,this.side,t.slot,ok,pick===-1);if(!r)return;
   if(t.slot+1>=this.ids.length)B.extend(this.ids,this.units,this.sim.seed,this.learn.log.slice(-24).map(e=>e.id));
-  const answer={...r,id,pick,ok};this.answers.push(answer);this.addRecord(answer);this.reveal(answer);this.backup()
+  const answer={...r,id,pick,ok};this.answers.push(answer);this.addRecord(answer);this.reveal(answer);syncAudio(this);this.backup()
  }
 }
 function start(kit){

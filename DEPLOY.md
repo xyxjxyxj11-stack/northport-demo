@@ -1,8 +1,8 @@
-# 北港纪元 3D · 3.0 部署说明
+# 北港纪元 3D · 3.2 部署说明
 
-[下载完整源码包](https://xyxjxyxj11-stack.github.io/northport-demo/Northport-3.0-source.zip) · [公开试玩](https://xyxjxyxj11-stack.github.io/northport-demo/) · [GitHub 仓库](https://github.com/xyxjxyxj11-stack/northport-demo)
+[当前源码与运行包](https://github.com/xyxjxyxj11-stack/northport-demo/archive/refs/heads/source.zip) · [原试玩页](https://xyxjxyxj11-stack.github.io/northport-demo/) · [历史版本](https://xyxjxyxj11-stack.github.io/northport-demo/versions/)
 
-给部署同事转发 `Northport-3.0-source.zip` 即可。解压后进入 `Northport-3.0` 文件夹。下面的命令都在这个目录执行。
+下载后进入解压目录即可使用 `runtime/`。修改源码后可运行 `pnpm install --frozen-lockfile` 和 `pnpm run runtime` 重建联机包。GitHub Pages 原试玩地址使用独立单机网页。
 
 ## Mac mini 上先试跑
 
@@ -46,9 +46,9 @@ pnpm test
 pnpm start
 ```
 
-`src/` 包含 3D 渲染、玩法、题库和两个客户端。五科练习由 `src/bank.js` 生成。原图在 `art/`，可用素材在 `game/assets/`。服务端入口为 `server/index.js`，构建脚本在 `tools/`，测试在 `tests/`。其余玩法和开发命令见包内 `README.md`。
+`src/` 包含 3D 渲染、玩法、题库和两个客户端。六科练习由题库模块生成。原图在 `art/`，可用素材在 `game/assets/`。服务端入口为 `server/index.js`，构建脚本在 `tools/`，测试在 `tests/`。其余玩法和开发命令见包内 `README.md`。
 
-修改后用 `pnpm run build` 生成 `public/index.html` 和 `game/game.js`，用 `pnpm start` 运行更新后的服务。附带的 `runtime/` 是本次交付的快照，常规构建不会覆盖它。用源码部署时请使用新的 `public/`，并保留安装好的服务依赖。
+修改后用 `pnpm run build` 生成 `public/index.html` 和 `game/game.js`，用 `pnpm start` 运行更新后的服务。可用 `pnpm run runtime` 重新生成 `runtime/` 下的服务、许可说明和客户端。用源码部署时请使用新的 `public/`，并保留安装好的服务依赖。
 
 ## 微信小游戏与学习记录
 
@@ -56,6 +56,10 @@ pnpm start
 
 如需启用微信学习记录同步，在服务端设置 `WECHAT_APP_ID`、`WECHAT_APP_SECRET`、`STUDY_PEPPER`（至少 24 位随机字符串）和 `STUDY_PATH`（受保护、可写的持久化目录），再将微信客户端的 `CLOUD` 改为 `true` 并重建。密钥和数据仅放在服务端。包内不含实际凭据或学生记录。
 
-## 可选校验
+## 发布和历史版本
 
-在 macOS 上，先把压缩包和同目录的 `Northport-3.0-source.zip.sha256` 放在一起，运行 `shasum -a 256 -c Northport-3.0-source.zip.sha256`。解压后也可在项目目录运行 `shasum -a 256 -c SHA256SUMS.txt` 逐个核对文件。请在修改和重新构建之前校验。
+在有完整历史的源码仓库中，保留本地 `source` 和 `main` 两个分支。首次设置可运行 `git config core.hooksPath .hooks`。在 `source` 改好版本、测试并提交后，钩子会在独立目录用已提交源码重建静态页，核对旧清单与网页字节，再把新网页、更新清单和历史入口写到本地 `main`。只有推送后，线上版本才会变化。
+
+发布前运行 `bash .hooks/post-commit check`。若上一次构建失败，修复后重新运行 `bash .hooks/post-commit`。核对两个分支后用 `git push --atomic origin source main` 一次推送。正式发布时，给源码提交创建相应的附注标签并一起推送。不要强制推送或移动已发布标签。
+
+`versions/` 保存已有更新清单对应的历次原版网页。同域可能共用本机存档，试旧版建议用隐私窗口。独立部署的自动更新入口继续读取根目录的 `game-update.json`。

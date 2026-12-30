@@ -2,6 +2,7 @@
 const M=require('./sim'),{quickHud}=require('./quick');
 const {C,TAU,clock,sides,teams,clamp}=require('./paint');
 const chart=require('./chart');
+const sea=require('./sea-fx');
 function layout(a){
  const u=a.ui;
  const margin=a.safe+13;
@@ -37,10 +38,6 @@ function water(a,box){
   u.path([x-7,y+wing,x-3,y+wing*.4-1,x,y+2,x+3,y+wing*.4-1,x+7,y+wing],null,'#f1f1d5',1.3,false);
  }c.globalAlpha=1;
 }
-function dashes(u,x1,y1,x2,y2,ink,thickness,shift,spacing=13){
- const c=u.c;c.save();if(c.setLineDash){c.setLineDash([3,spacing-3]);c.lineDashOffset=-shift%spacing}
- u.line(x1,y1,x2,y2,ink,thickness);c.restore()
-}
 function route(a,b){
  const u=a.ui,g=a.sim;
  for(let p=0;p<2;p++){
@@ -58,7 +55,7 @@ function island(a,b,i){
  const g=a.sim,n=g.ports[i],port=M.PORTS[i],u=a.ui,c=u.c;
  const {x,y,size:s}=b.points[i],own=n.owner,col=sides[own<0?2:own],team=teams[own<0?2:own];
  const focus=a.hover==='port'+i,can=a.selected>=0,bonus=g.supply.node===i,base=i<2,key=!base&&i<5;
- const active=n.force[0]>0&&n.force[1]>0;
+ const coast=b.sea.shores[i],active=coast.active;
  const siege=base?g.players[1-i].siege/30:0;
  const yb=y+s*.23;
  u.glow(x,yb,s*.86,own<0?'rgba(128,251,214,.5)':own===0?'rgba(39,216,255,.77)':'rgba(255,164,93,.52)');
@@ -69,6 +66,11 @@ function island(a,b,i){
  if(focus||can)u.oval(x,yb,s*.56,s*.27,'rgba(255,247,176,.09)',focus?C.gold:'rgba(255,255,204,.5)',focus?4:2.5);
  if(own>=0)u.oval(x,yb,s*.524,s*.246,null,col,3.3);
  const bump=focus?1.04:1;
+ if(active){
+  sea.flatIsland(u,coast,x,yb,s);
+  const k=Math.min(5.8,s*.043);
+  c.save();c.translate(coast.dx*k,coast.dy*k)
+ }
  u.sprite('isles',port.tile,x,y-s*.048,s*bump,s*bump);
  // Each claimed island flies a cloth pennant in the team colour.
  if(own>=0&&!base){
@@ -82,6 +84,7 @@ function island(a,b,i){
   const sx=x-s*.06,sy=y-s*.412;
   u.glow(sx,sy,12+4*Math.sin(u.t*3),'#ffe7a4');u.dot(sx,sy,2.9,'#fffbd0')
  }
+ if(active)c.restore();
  const label=port.name;
  const lw=base?113:key?107:88,lh=28,lx=x-lw/2,ly=y+s*.335;
  u.shape(lx,ly+2,lw,lh,6,'rgba(2,25,44,.5)');
@@ -117,42 +120,14 @@ function island(a,b,i){
  }
  u.hit('port'+i,x-s*.54,y-s*.53,s*1.08,s*.9+lh,()=>a.move(i),port.name+' · '+(g.quick?base?'主港':'点岛派船':port.benefit))
 }
-function unitPos(s,b,g){
- if(!s||s.back>0)return null;
- const dest=b.points[s.dest],dscale=Math.min(1.15,b.unit/116);
- if(s.at<0){
-  let x=b.margin+s.x*b.inner,y=b.top+s.y*b.mh;
-  return {x,y:y-dscale*8}
- }
- const group=g.ships.filter(t=>t.at===s.at&&t.p===s.p&&!t.back);
- const idx=group.findIndex(t=>t.k===s.k),offset=idx-(group.length-1)/2;
- const sign=s.at===0?1:s.at===1?-1:s.p===0?-1:1;
- return {x:dest.x+sign*(dest.size*.51+22*dscale+(s.at<2?0:6))+(Math.abs(offset)>.7?sign*(-9)*dscale:0),
-  y:dest.y+(offset*49+7)*dscale+(s.at<2&&s.p!==s.at?35:0)};
-}
-function fleet(a,b,s){
- if(s.back>0)return;
- const g=a.sim,u=a.ui,p=s.p,id=s.k,me=p===a.side,selected=me&&id===a.selected;
- const pt=unitPos(s,b,g);let {x,y}=pt;
- const old=a.snapOld?.ships.find(t=>t.p===p&&t.k===id);
- if(old&&old.at<0&&s.at<0&&s.dest===old.dest){
-  const t=clamp((Date.now()-a.snapAt)/180,0,1),before=unitPos(old,b,a.snapOld);if(before){x=before.x+(x-before.x)*t;y=before.y+(y-before.y)*t}
- }
- const z=b.unit*(id%2===0?.45:.54),sx=x,sy=y+1.6*Math.sin(u.t*2.7+id+3*p);
- if(s.at<0){
-  const target=b.points[s.dest];
-  dashes(u,x,y,target.x,target.y,selected?'#fff7b6':me?'rgba(207,239,255,.85)':'rgba(255,164,116,.73)',selected?2.8:2.2,u.t*17,11);
-  const vx=target.x-x,vy=target.y-y,l=Math.max(1,Math.hypot(vx,vy)),q=vx/l,r=vy/l;
-  for(let j=0;j<5;j++){
-   let f=(j/5+u.t*.68)%1;
-   u.oval(x-f*q*z*.78,sy+z*.23-f*r*z*.78,3+f*12,1.7+f*3.2,'rgba(219,250,255,'+(.65*(1-f))+')')
-  }
- }
+function fleet(a,{s,x,y,z,sy}){
+ const u=a.ui,p=s.p,id=s.k,me=p===a.side,selected=me&&id===a.selected,sx=x;
  if(selected){u.glow(sx,sy,z*.94,'rgba(255,218,94,.95)');u.oval(x,y+z*.24,z*.6,z*.27,null,C.gold,4)}
  u.oval(x,sy+z*.26,z*.43,z*.12,'rgba(2,36,54,.48)','rgba(194,247,242,.74)',1.4);
  u.sprite('ships',p*3+id%2,sx,sy-z*.1,z,z,s.face===-1);
  const px=x-z*.42,py=sy-z*.35;
- u.dot(px,py,10.5,selected?'#b5781f':teams[p],selected?'#ffe398':sides[p],1.7);u.text(id+1,px,py+.7,13.5);
+ const k=clamp(1/(a.scalex||1),1,1.3);
+ u.dot(px,py,10.5*k,selected?'#965307':teams[p],selected?'#ffe398':sides[p],1.7*k);u.text(id+1,px,py+.7,13.5*k);
  u.bar(x-z*.34,sy+z*.345,z*.68,5,s.hp/100,s.hp<25?'#ff6151':sides[p]);
  if(me)u.hit('fleet'+id,x-z*.54,y-z*.65,z*1.08,z*1.17,()=>a.select(id),M.FLEET[id]+' · 选择')
 }
@@ -265,8 +240,9 @@ function battle(a){
  const g=a.sim,b=layout(a);
  if(!chart.map(a,b)){
   a.cam=null;a.map=null;water(a,b);route(a,b);
+  const units=chart.flatFleet(a,b);
   for(const i of (g.quick?[2,4,3,0,1]:[2,4,5,6,3,0,1]))island(a,b,i);
-  for(let p of [1-a.side,a.side])for(const s of g.ships)if(s.p===p)fleet(a,b,s);
+  for(let p of [1-a.side,a.side])for(const v of units)if(v.s.p===p)fleet(a,v);
  }
  if(a.overlay&&a.cam)return;
  if(g.quick)quickHud(a,b);else{hud(a,b);toolbar(a,b);}

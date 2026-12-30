@@ -3,6 +3,7 @@ const M=require('./sim'),{C,teams,sides,clamp,TAU}=require('./paint');
 const {board,mapKey,mapCamera,chase,scene,port,craft,gulls,fringe}=require('./archipelago');
 const {visualShips}=require('./navigation'),{model}=require('./space');
 const lens=require('./lens');
+const sea=require('./sea-fx');
 const {illuminate}=require('./voyage');
 const {activity,breeze}=require('./signals');
 const {Mesh}=require('./mesh');
@@ -17,14 +18,16 @@ function mooring(color,broken){
   }
  });return m.bake()
 }
-function compose(a){
+function compose(a,fx=sea.sample(a)){
  const g=a.sim,t=a.ui.t,nodes=board(a),ships=visualShips(a,nodes);
  const cam=(a.lens.follow!=null&&chase(a,ships,nodes))||mapCamera(a,nodes);
- const s=scene(cam,t,mapKey(a));
+ const s=scene(cam,t,mapKey(a)),bodies=[];
  illuminate(a,s);s.put('fringe',fringe,model());
  for(let i=0;i<nodes.length;i++){
   const v=nodes[i],own=g.ports[i].owner,select=a.hover==='port'+i||a.selected>=0&&(!g.quick||i!==1-a.side);
-  port(s,i,v.x,v.z,v.r,own);activity(a,s,i,v);
+  const body=bodies[i]=sea.island(s,v,fx.shores[i]);
+  port(s,i,v.x,v.z,v.r,own,false,body);
+  activity(a,fx.still&&fx.shores[i].active?{...s,time:0}:s,i,body);
   if(own>=0||select){
    const color=select?C.gold:sides[own];
    s.put('ring'+color,()=>mooring(color,false),model(v.x,.009,v.z,v.r),true,true);
@@ -33,8 +36,10 @@ function compose(a){
  }
  for(const v of ships){
   const {pos,yaw,s:sail,scale}=v;
-  craft(s,sail.p,sail.k,pos.x,pos.z,scale,yaw,sail.at<0,a.lens.follow===sail.k&&sail.p===a.side,sail.k*2.942+sail.p);
-  breeze(s,v,g);
+  const b=fx.ships[sea.slot(sail)],close=a.lens.follow===sail.k&&sail.p===a.side;
+  craft(s,sail.p,sail.k,pos.x,pos.z,scale,yaw,b.moving,close,sail.k*2.942+sail.p);
+  sea.wake(s,v,b,close);
+  if(b.moving&&!fx.still)breeze(s,v,g);
   if(sail.p===a.side&&sail.k===a.selected){
    s.put('selected',()=>mooring('#ffce4b',false),model(pos.x,.011,pos.z,scale*1.09),true,true);
    s.put('selDash',()=>mooring('#fff9c9',true),model(pos.x,.016,pos.z,scale*1.11,t*1.59),true,true)
@@ -51,17 +56,26 @@ function compose(a){
   trade.push({player,at,pos})
  }
  gulls(s);
- return {s,cam,ships,nodes,trade}
+ return {s,cam,ships,nodes,bodies,trade}
 }
-function plot(u,cam,sample,start,stop,ink,w){
+function plot(u,cam,sample,start,stop,ink,w,selected=false,still=false){
  const c=u.c,pts=[];
  for(let i=0;i<=28;i++){
   const v=sample(start+(stop-start)*i/28),p=cam.project(v.x,.025,v.z);
   if(p.depth>.33)pts.push(p.x,p.y)
  }
  if(pts.length<4)return;
- c.save();if(c.setLineDash){c.setLineDash([4,7]);c.lineDashOffset=-(u.t*19)%11}
- u.path(pts,null,ink,w,false);c.restore()
+ c.save();
+ if(selected)u.path(pts,null,'rgba(2,37,56,.75)',w+3,false);
+ if(c.setLineDash){c.setLineDash(selected?[10,7]:[4,7]);c.lineDashOffset=still?0:-(u.t*19)%(selected?17:11)}
+ u.path(pts,null,ink,w,false);c.restore();
+ if(selected&&pts.length>6){
+  const j=Math.floor(pts.length*.315)*2,dx=pts[j+2]-pts[j],dy=pts[j+3]-pts[j+1];
+  if(Math.hypot(dx,dy)>2.2){
+   c.save();c.translate(pts[j],pts[j+1]);c.rotate(Math.atan2(dy,dx));
+   u.path([-8,-8,10,0,-8,8,-4,0],ink,'#083852',1.8);c.restore()
+  }
+ }
 }
 function ports(a,b,v){
  const {cam,nodes}=v,g=a.sim,u=a.ui;
@@ -77,9 +91,9 @@ function ports(a,b,v){
   const color=sides[own<0?2:own],team=teams[own<0?2:own];
   const width=isPort?114:isKey?104:88,h=28;
   const x=base.x,y=base.y,lx=x-width/2,ly=low-4;
-  const contest=s.force[0]>0&&s.force[1]>0,progress=isPort?g.players[1-i].siege/30:0;
+  const contest=sea.disputed(s),progress=isPort?g.players[1-i].siege/30:0;
   if(i===2){
-   const q=cam.project(n.x,n.r*1.316,n.z-.098*n.r);
+   const body=v.bodies[i],q=cam.project(body.x,n.r*1.316,body.z-.098*n.r);
    u.glow(q.x,q.y,rad*(.223+.034*Math.sin(u.t*2.14)),'rgba(255,221,106,.82)');
    u.dot(q.x,q.y,Math.max(1.4,rad*.031),'#fffcd3')
   }
@@ -115,7 +129,7 @@ function ports(a,b,v){
  }
 }
 function flotilla(a,v){
- const {cam,ships}=v,u=a.ui,labels=[];
+ const {cam,ships}=v,u=a.ui,labels=[],badge=clamp(1/(a.scalex||1),1,1.29);
  for(const row of ships){
   const {pos,scale,s}=row,base=cam.project(pos.x,0,pos.z);
   const r=base.scale*scale,selected=s.p===a.side&&a.selected===s.k;
@@ -128,12 +142,12 @@ function flotilla(a,v){
  for(let i=0;i<labels.length;i++){
   const l=labels[i];
   for(let j=0;j<i;j++){
-   const b=labels[j];if(Math.hypot(l.px-b.px,l.py-b.py)<22){l.px=l.x+.71*l.size;l.py-=3}
+   const b=labels[j];if(Math.hypot(l.px-b.px,l.py-b.py)<24*badge){l.px=l.x+.71*l.size;l.py-=3}
   }
   const {x,y,size,px,py,k,p,me,selected,s,r}=l;
   const bw=size*1.39;
-  u.dot(px,py,11.6,selected?'#bc7318':teams[p],selected?'#fff1aa':sides[p],1.9);
-  u.text(k+1,px,py+.4,14);
+  u.dot(px,py,11.6*badge,selected?'#965307':teams[p],selected?'#fff1aa':sides[p],1.9*badge);
+  u.text(k+1,px,py+.4,14*badge);
   u.bar(x-bw/2,y+size*.356,bw,5.4,s.hp/100,s.hp<25?'#ff7051':sides[p]);
   if(me){
    const w=Math.max(49,size*1.67),h=Math.max(54,size*1.69);
@@ -142,9 +156,43 @@ function flotilla(a,v){
   }
  }
 }
+function courses(a,cam,ships,still){
+ for(const t of ships){
+  if(t.path&&t.t<.935){
+   const own=t.s.p===a.side,selected=own&&a.selected===t.s.k;
+   const col=own?(selected?'#ffe486':'rgba(219,251,255,.89)'):'rgba(255,185,133,.88)';
+   plot(a.ui,cam,t.path.sample,Math.min(1,t.t+.31/t.path.length),1,col,selected?4.1:2.31,selected,still)
+  }
+ }
+}
+function flatFleet(a,b){
+ // Project the same obstacle-aware routes in chart pixels. Keep a separate
+ // cache so a lost/restored WebGL context cannot mix two coordinate systems.
+ // Foreshortened islands leave a channel for four ships between the
+ // vertically stacked lighthouse, observatory and mill in classic mode.
+ const scale=b.unit*.45,depth=scale*.85;
+ const nodes=b.points.map(p=>({x:p.x/scale,z:p.y/depth,r:p.size*.535/scale}));
+ const lens=a.lens;
+ if(!lens.flat||lens.flat.w!==a.ui.w||lens.flat.h!==a.ui.h){
+  lens.flat={w:a.ui.w,h:a.ui.h,fleet:[],stamp:null}
+ }
+ const ships=visualShips({sim:a.sim,lens:lens.flat,time:a.time,netPlay:a.netPlay,speed:a.speed},nodes);
+ const cam={project:(x,y,z)=>({x:x*scale,y:z*depth,depth:1})};
+ const units=[];
+ for(const boat of ships){
+  const {s,pos,yaw}=boat,fx=b.sea.ships[sea.slot(s)];
+  const x=pos.x*scale,y=pos.z*depth,z=b.unit*(s.k%2===0?.45:.54);
+  const sy=y+(fx.still?0:1.6*Math.sin(a.ui.t*2.7+s.k+3*s.p));
+  sea.flatWake(a.ui,fx,x,sy+z*.23,z,Math.cos(yaw)*scale,-Math.sin(yaw)*depth);
+  units.push({s,x,y,z,sy})
+ }
+ courses(a,cam,ships,b.sea.still);
+ return units
+}
 function map(a,b){
+ b.sea=sea.sample(a);
  if(a.disable3d||!a.kit.surface)return false;
- const view=compose(a);if(!lens.display(a,view.s))return false;
+ const view=compose(a,b.sea);if(!lens.display(a,view.s))return false;
  const {cam,ships,trade}=view,u=a.ui;
  a.cam=cam;a.map=view;
  if(a.overlay)return true;
@@ -152,32 +200,26 @@ function map(a,b){
   plot(u,cam,at,.22,.765,player.block?'#ff8159':'#ffda77',1.96);
   if(player.block){let pt=cam.project(pos.x,.55,pos.z);u.dot(pt.x,pt.y,11,'#ac331e',C.gold);u.text('!',pt.x,pt.y,16)}
  }
- for(const t of ships){
-  if(t.path&&t.t<.935){
-   const own=t.s.p===a.side;
-   const col=own?(a.selected===t.s.k?'#ffe9a6':'rgba(219,251,255,.89)'):'rgba(255,185,133,.88)';
-   plot(u,cam,t.path.sample,Math.min(1,t.t+.31/t.path.length),1,col,2.31)
-  }
- }
+ courses(a,cam,ships,b.sea.still);
  ports(a,b,view);flotilla(a,view);
  return true
 }
 function controls(a,b){
  const u=a.ui,v=a.lens,t=a.top,g=a.sim;
- const q=g.quick,left=b.margin+29,right=u.w-b.margin-28;
- const x=left,y=t+(q?102:103),following=v.follow!=null,dim=v.zoom>1.04||following,turned=dim||Math.abs(v.yaw)>.01||Math.abs(v.tilt)>.01;
+ const k=clamp(1/(a.scalex||1),1,1.25),pad=28*k,right=u.w-b.margin-pad;
+ const x=b.margin+pad,y=t+(g.quick?102:103)+25*(k-1),following=v.follow!=null,dim=v.zoom>1.04||following,turned=dim||Math.abs(v.yaw)>.01||Math.abs(v.tilt)>.01;
  const circle=(id,x,y,fn,txt)=>{
   const on=a.hover===id||a.down?.id===id;
-  u.dot(x,y+2,22,'rgba(0,19,38,.36)');
-  u.dot(x,y,22,on?'#20728f':'rgba(4,32,51,.86)',on?'#ffedb6':'#b8d8d9',1.3);
-  u.hit(id,x-25,y-25,50,50,fn,txt)
+  u.dot(x,y+2,22*k,'rgba(0,19,38,.36)');
+  u.dot(x,y,22*k,on?'#20728f':'rgba(4,32,51,.86)',on?'#ffedb6':'#b8d8d9',1.3*k);
+  u.hit(id,x-25*k,y-25*k,50*k,50*k,fn,txt)
  };
  circle('compass',x,y,()=>{lens.reset(a);a.toast('海图已复位','normal',1)},'复位 3D 视角');
- const c=u.c;c.save();c.translate(x,y);c.rotate(-a.cam.yaw);
+ const c=u.c;c.save();c.translate(x,y);c.scale(k,k);c.rotate(-a.cam.yaw);
  u.path([0,-16,6,4,0,1,-6,4],'#ff7751');
  u.path([0,16,-6,-4,0,-1,6,-4],'#effbff');
  u.dot(0,0,2.8,'#fff0ae');c.restore();
- if(turned)u.arc(x,y,19,.78,C.gold,1.6,-1.7);
+ if(turned)u.arc(x,y,19*k,.78,C.gold,1.6*k,-1.7);
  const target=()=>{
   const n=a.map?.ships.find(k=>k.s.p===a.side&&k.s.k===a.selected);
   if(n)return {...n.pos,height:.26};
@@ -192,7 +234,7 @@ function controls(a,b){
   lens.zoom(a,1.94,undefined,undefined,target());
   a.toast('拖动平移 · 点减号看全图','normal',1.62)
  },dim?'缩小海图':'放大海图');
- const fy=y+57;
+ const fy=y+57*k;
  circle('follow',right,fy,()=>{
   if(following){lens.reset(a);return}
   const ships=a.map?.ships.filter(row=>row.s.p===a.side)||[];
@@ -200,14 +242,17 @@ function controls(a,b){
   if(!pick){a.toast('舰队正在整备');return}
   lens.reset(a);v.follow=pick.s.k;a.toast('跟随第 '+(v.follow+1)+' 队  ·  再点一次返回全图','normal',1.81)
  },following?'返回全图':'跟随舰队');
+ c.save();c.translate(right,fy);c.scale(k,k);
  if(following){
-  u.dot(right,fy,19.5,null,C.gold,2);u.sym('back',right,fy,26,C.gold)
+  u.dot(0,0,19.5,null,C.gold,2);u.sym('back',0,0,26,C.gold)
  }else{
-  u.path([right-14,fy+4,right+14,fy+4,right+8,fy+11,right-8,fy+11],C.gold);
-  u.path([right-1,fy-15,right-1,fy+1,right-11,fy+1],C.text);
-  u.path([right+2,fy-11,right+11,fy+1,right+2,fy+1],C.aqua)
+  u.path([-14,4,14,4,8,11,-8,11],C.gold);
+  u.path([-1,-15,-1,1,-11,1],C.text);
+  u.path([2,-11,11,1,2,1],C.aqua)
  }
- u.dot(right-2,y-2,9.7,null,C.text,2.5);u.line(right+5,y+5,right+12,y+12,C.text,3);
- u.line(right-7,y-2,right+3,y-2,C.text,2.1);if(!dim)u.line(right-2,y-7,right-2,y+3,C.text,2.1)
+ c.restore();c.save();c.translate(right,y);c.scale(k,k);
+ u.dot(-2,-2,9.7,null,C.text,2.5);u.line(5,5,12,12,C.text,3);
+ u.line(-7,-2,3,-2,C.text,2.1);if(!dim)u.line(-2,-7,-2,3,C.text,2.1);
+ c.restore()
 }
-module.exports={map,controls,compose};
+module.exports={map,controls,compose,flatFleet};

@@ -1,6 +1,12 @@
-# 北港纪元 3D · 3.1.0
+# 北港纪元 3D · 3.2.0
 
-**部署与二次开发**　使用 source 分支的 3.1 源码请先运行 `pnpm install --frozen-lockfile`、`pnpm build` 和 `pnpm start`。仓库中保留的 3.0 运行包仅供旧版本回溯。
+[历代试玩](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [上一版 v3.1.0](https://xyxjxyxj11-stack.github.io/northport-demo/versions/v3.1.0/) · [部署与联机](DEPLOY.md)
+
+- 从驻点出发时听锚链与破水声，点船跟随看激流。开「顺风」时水花、尾浪和风声一起增强。海上改道不会重新起锚。
+- 两边的船都到岛上才触发短震和交战音。岛名和点选位置保持固定。开启系统的减少动态效果后，岛体保持静止。
+- 快局顶部能看出双方的累计进度。底部显示下一支要派的船，答题奖励跟着实际整备、造船或研究进度变化。
+
+部署时使用 source 分支的 runtime 目录。更改源码后，运行 `pnpm install --frozen-lockfile`、`pnpm run runtime` 更新联机运行包。仓库的 3.0 下载包保留作历史版本。
 
 **[打开《北港纪元》](https://xyxjxyxj11-stack.github.io/northport-demo/)**　[下载试玩二维码](https://xyxjxyxj11-stack.github.io/northport-demo/northport-qr.png)　[公开仓库](https://github.com/xyxjxyxj11-stack/northport-demo)
 
@@ -62,6 +68,6 @@
 
 ## 更新公开试玩版
 
-请按 [自动更新说明](AUTO-UPDATE.md) 在 source 分支发布，确保网页和更新清单同步更新。仅运行 `pnpm run pages` 可以本地预览。GitHub Pages 已配置为从该分支发布，提交后可在 [Actions](https://github.com/xyxjxyxj11-stack/northport-demo/actions) 查看部署结果。若更换地址，先在 `tools/pages.cjs` 更新网址，再重新生成网页和二维码。
+请按 [自动更新说明](AUTO-UPDATE.md) 在 source 分支发布，确保网页和更新清单同步更新。仅运行 `pnpm run pages` 可以本地预览。GitHub Pages 从 main 根目录发布，推送后可在 [Actions](https://github.com/xyxjxyxj11-stack/northport-demo/actions) 查看部署结果。若更换地址，先在 `tools/pages.cjs` 更新网址，再重新生成网页和二维码。
 
-港口、岛屿、船只、海鸟和风车以代码生成三维模型，海面着色、倒影和光影在设备上实时计算。二维图标、字标、兼容版素材和音效已包含在 `game/assets`。音乐和音效由 `tools/audio.cjs` 合成。联机服务的依赖许可随试玩包提供。
+港口、岛屿、船只、海鸟和风车以代码生成三维模型，海面着色、倒影和光影在设备上实时计算。二维图标、字标、兼容版素材和音效已包含在 `game/assets`。基础声音由 `tools/audio.cjs` 合成，航行音效在 `src/sea-audio.js` 中生成。联机服务的依赖许可随试玩包提供。

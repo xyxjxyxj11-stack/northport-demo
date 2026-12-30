@@ -1,5 +1,6 @@
 'use strict';
 const {start}=require('./client');
+const {audioKit}=require('./sea-audio');
 const lens=require('./lens');
 const canvas=document.querySelector('canvas');
 const images=globalThis.__NORTHPORT||{};
@@ -8,17 +9,17 @@ if(preview){preview.image=new Image();preview.image.src=preview.qr}
 let offsetY=0;
 const params=new URLSearchParams(location.search);
 const guest=params.get('guest')==='1';
-let reset=null,game=null,audioOn=false,music=null,unlocked=false,latest=null;
+let reset=null,game=null,latest=null;
 const src=n=>images[n]||'assets/'+n;
-const make=n=>{const a=new Audio(src(n+'.mp3'));a.preload='auto';return a};
-const sounds={};
-function play(a){try{let p=a.play();if(p)p.catch(()=>{})}catch(_){}}
-function musicUpdate(){
- if(!audioOn||document.hidden){if(music)music.pause();return}
- if(!unlocked)return;
- if(!music){music=make('tide');music.loop=true;music.volume=.35}
- if(music.paused)play(music);
-}
+const audio=audioKit(()=>{
+ const Context=window.AudioContext||window.webkitAudioContext;
+ return Context&&new Context()
+},name=>{
+ const a=new Audio(src(name+'.mp3'));
+ a.preload='auto';a.loop=name==='tide';a.volume=a.loop?.35:name==='tap'?.32:.57;
+ return a
+},()=>document.hidden);
+function unlock(){audio.unlock(game?.view==='battle')}
 const kit={canvas,wx:false,preview,
  surface(){return document.createElement('canvas')},
  size(){
@@ -34,8 +35,7 @@ const kit={canvas,wx:false,preview,
  load(key){const storage=guest||key==='np.room.v2'?sessionStorage:localStorage;const v=storage.getItem(key);return v&&JSON.parse(v)},
  save(key,obj){const storage=guest||key==='np.room.v2'?sessionStorage:localStorage;if(obj==null)storage.removeItem(key);else storage.setItem(key,JSON.stringify(obj))},
  raf:fn=>requestAnimationFrame(fn),
- sound(yes){audioOn=yes;musicUpdate()},
- sfx(name){if(audioOn&&unlocked){const a=sounds[name]||(sounds[name]=make(name));a.volume=name==='tap'?.32:.57;try{a.currentTime=0}catch(_){}play(a)}},
+ ...audio,
  endpoint:!preview&&/^https?:$/.test(location.protocol)?location.origin.replace(/^http/,'ws')+'/match':'',
  join:preview?'':params.get('join')||'',
  socket(url,events){
@@ -100,6 +100,7 @@ const kit={canvas,wx:false,preview,
   function end(e){
    contacts.delete(e.pointerId);
    if(pinching){if(!contacts.size){pinching=false;lens.pinch(a,'end')}return}
+   if(e.isPrimary&&e.type==='pointerup')unlock();
    if(e.isPrimary)a.pointer(e.type==='pointerup'?'up':'cancel',...coords(e))
   }
   canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
@@ -112,12 +113,11 @@ const kit={canvas,wx:false,preview,
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   window.addEventListener('resize',()=>{clearTimeout(reset);reset=setTimeout(()=>{a.resize();a.paint()},0)});
   window.addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey)return;unlock();if(a.key(e.key))e.preventDefault()});
-  document.addEventListener('visibilitychange',()=>{musicUpdate();a.visible(!document.hidden)});
+  document.addEventListener('visibilitychange',()=>a.visible(!document.hidden));
   window.addEventListener('pagehide',()=>a.visible(false));
   window.addEventListener('pageshow',()=>a.visible(!document.hidden));
   window.addEventListener('beforeunload',()=>a.backup());
   document.querySelector('#loading').remove();
  }
 };
-function unlock(){if(!unlocked){unlocked=true;musicUpdate()}}
 start(kit);

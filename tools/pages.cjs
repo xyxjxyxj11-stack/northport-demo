@@ -17,7 +17,11 @@ async function build(){
  fs.writeFileSync(path.join(out,'.nojekyll'),'');
  fs.writeFileSync(path.join(out,'northport-qr.png'),image);
  const intro=[
-  '# 北港纪元 3D · 日夜航行',
+  '# 北港纪元 3D · '+require('../package.json').version,
+  '',
+  '[可玩版本档案]('+url+'versions/) · [联机运行说明](https://github.com/xyxjxyxj11-stack/northport-demo/blob/source/DEPLOY.md)',
+  '',
+  '派船时能听到起锚声。开启顺风后，跟船看尾浪和船头水花。双方在同一座岛上交战时，岛体会短暂震动。',
   '',
   '**[点这里开始游戏]('+url+')**　横屏体验更好，手机、平板和电脑都能玩。',
   '',

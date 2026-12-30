@@ -76,11 +76,14 @@ class Renderer{
   this.solid=compile(gl,shaders.solidVS,shaders.solidFS);
   this.depth=compile(gl,shaders.solidVS,shaders.shadowFS);
   this.ocean=compile(gl,shaders.oceanVS,shaders.oceanFS);
+  this.wash=compile(gl,shaders.wakeVS,shaders.wakeFS);
   this.noise=texture(gl,128,128,noise(),gl.LINEAR,true);
   this.sun=frame(gl,1024,1024,gl.NEAREST);
   this.mirror=frame(gl,512,288,gl.LINEAR);
   this.quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.quad);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  this.strip=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.strip);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,-1,0,1,1,-1,1,1]),gl.STATIC_DRAW);
   this.buffers=new Map();this.last=0;this.worldKey='';gl.disable(gl.CULL_FACE);
  }
  resize(w,h){
@@ -151,6 +154,18 @@ class Renderer{
   gl.bindBuffer(gl.ARRAY_BUFFER,this.quad);gl.enableVertexAttribArray(a.corner);
   gl.vertexAttribPointer(a.corner,2,gl.FLOAT,false,8,0);gl.drawArrays(gl.TRIANGLES,0,3);gl.disableVertexAttribArray(a.corner)
  }
+ wakes(scene){
+  const gl=this.gl,{pg,u,a}=this.wash;
+  gl.useProgram(pg);gl.uniformMatrix4fv(u.view,false,scene.cam.matrix);
+  this.bindTexture(0,this.noise,u.waves);
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.strip);gl.enableVertexAttribArray(a.corner);
+  gl.vertexAttribPointer(a.corner,2,gl.FLOAT,false,8,0);
+  for(const b of scene.wakes){
+   gl.uniformMatrix4fv(u.world,false,b.matrix);gl.uniform3f(u.drive,b.power,b.length,b.flow);
+   gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+  }
+  gl.disableVertexAttribArray(a.corner)
+ }
  // The navigation instruments, models and trophies share the world's
  // mesh cache. One transparent pass per frame keeps WebGL context use low.
  inlays(scenes){
@@ -166,10 +181,13 @@ class Renderer{
   }
   this.target(this.mirror);this.objects(scene,this.solid,'mirror');
   this.target(null);this.water(scene);this.objects(scene,this.solid,'normal');
-  if(scene.motes?.length){
+  if(scene.motes?.length||scene.wakes?.length){
    const g=this.gl;
    g.enable(g.BLEND);g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);
-   try{this.objects({...scene,draw:scene.motes},this.solid,'glass')}
+   try{
+    if(scene.wakes?.length)this.wakes(scene);
+    if(scene.motes?.length)this.objects({...scene,draw:scene.motes},this.solid,'glass')
+   }
    finally{g.depthMask(true);g.disable(g.BLEND)}
   }
   return true

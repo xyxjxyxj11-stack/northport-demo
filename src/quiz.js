@@ -1,12 +1,16 @@
 'use strict';
 const {C,clock}=require('./paint'),B=require('./bank'),M=require('./sim');
+const {forecast,submit,received}=require('./award');
 function quiz(a){
  const u=a.ui,t=a.question,q=t.q,meta=B.UNITS[q.unit],r=t.result,live=!t.practice;
  const width=u.w-2*a.safe;
- const w=Math.min(width-56,live?656:732),h=Math.min(581,u.h-28-a.top-a.bottom);
+ const small=a.scalex<.8,big=small?1.14:1;
+ const h=Math.min(581,u.h-28-a.top-a.bottom),compact=h<525;
+ const cardWidth=compact?Math.min(884,width*.69):Math.min(824,width*.62);
+ const w=Math.min(width-56,live?Math.max(656,cardWidth):732*big);
  const split=live||u.live&&width-w>=189;
  const x=split?u.w-w-21-a.safe:(u.w-w)/2,y=(u.h-h+a.top-a.bottom)/2;
- const l=x+27,right=x+w-27,inside=w-54,bot=y+h-23;
+ const l=x+27,right=x+w-27,inside=w-54,bot=y+h-23,reward=received(t);
  u.shade(live?.36:.67);
  if(split&&u.live){
   const cx=(x+a.safe)/2,span=x-a.safe-37;
@@ -14,12 +18,12 @@ function quiz(a){
   const cy=y+h*(live?.379:.473);
   u.oval(cx,cy,size*.638,size*.656,'rgba(5,28,48,.78)','rgba(125,216,213,.47)',1.2);
   u.exhibitAt('subject'+meta.subject,cx,cy,size);
-  const ty=cy+size*.684;
+  const ty=cy+size*.66+25;
   const color=r?.ok?C.mint:C.gold;
-  const label=r?.ok?(r.reward||'回答正确'):meta.en+'  ·  '+meta.code;
-  const bw=Math.min(span-8,Math.max(label.length*11.5+36,183));
+  const label=r?.ok?(reward||'回答正确'):meta.en+'  ·  '+meta.code;
+  const bw=Math.min(span-8,Math.max(label.length*16+36,183));
   u.round(cx-bw/2,ty-19,bw,38,19,'rgba(5,25,44,.94)',color);
-  u.text(label,cx,ty,16.5,color,'center',true,bw-22);
+  u.text(label,cx,ty,17*big,color,'center',true,bw-22);
   if(r?.ok){
    u.arc(cx,cy,size*.66,.31,C.gold,2.8,u.t*2);
    u.arc(cx,cy,size*.66,.31,C.aqua,2.8,u.t*2+Math.PI)
@@ -29,19 +33,21 @@ function quiz(a){
   const lx=a.safe+24,span=x-lx-18,mid=lx+span/2;
   u.hit('fold',0,0,x,u.h,()=>a.close(),'收起题卡');
   u.round(lx,bot-75,span,75,10,'rgba(6,28,46,.91)','#9abaaf');
-  const time=clock((a.sim.quick?180:a.sim.t>=900?1080:900)-a.sim.t);
-  u.text('战局继续中  ·  '+time,mid,bot-53,17,C.aqua,'center',true,span-8);
-  u.text('点海图收起，可回到原题',mid,bot-23,15,C.text,'center',false,span-8)
+  const time=clock((a.sim.quick?M.QUICK_TIME:a.sim.t>=M.NORMAL?M.END:M.NORMAL)-a.sim.t);
+  u.text('战局继续中  ·  '+time,mid,bot-53,18*big,C.aqua,'center',true,span-8);
+  u.text('点海图收起，保留原题',mid,bot-23,16.5*big,C.text,'center',false,span-8)
  }
+ // Keep both actions to the left of the WeChat capsule on short displays.
+ const inset=y+15<a.top+74?(a.extra||0):0;
  u.panel(x,y,w,h);if(!u.model('subject'+meta.subject,l+18,y+40,48))u.icon(8,l+18,y+40,46);
- u.text(meta.name+'  '+meta.code+'   ·   '+q.topic,l+49,y+28,19,C.gold,'left',true,inside-260);
- u.text(q.advanced?'战后进阶   /   IAL':live?'学科挑战   ·   第 '+(t.slot+1)+' 题':'短题练习   /   IAL',l+49,y+54,14.5,C.soft,'left',false);
- u.button('translate',t.translation?'收起翻译':'中文翻译',right-176,y+19,117,42,()=>{t.translation=!t.translation},{size:16,on:t.translation});
- u.roundBtn('close',live?'drop':'x',right-15,y+40,20,()=>a.close(),live?'收起题卡':'关闭题卡');
+ u.text(meta.name+'  '+meta.code+'   ·   '+q.topic,l+49,y+28,19*big,C.gold,'left',true,inside-273-inset);
+ u.text(q.advanced?'战后进阶   /   IAL':live?'学科挑战   ·   第 '+(t.slot+1)+' 题':'短题练习   /   IAL',l+49,y+54,15.5*big,C.soft,'left',false);
+ u.button('translate',t.translation?'收起翻译':'中文翻译',right-inset-202,y+15,132,50,()=>{t.translation=!t.translation},{size:17*big,on:t.translation});
+ u.roundBtn('close',live?'drop':'x',right-inset-17,y+40,24,()=>a.close(),live?'收起题卡':'关闭题卡');
  u.rule(l,y+77,inside,'#a7976b');
  // Lay out the longest stem in either language using the actual font of the device.
- let enSize=21.5,cnSize=17.4,en,zh,space;
- const answerSpace=r?153:83,optionSpace=124,available=h-98-answerSpace-optionSpace;
+ let enSize=21.5*big,cnSize=17.4*big,en,zh,space;
+ const answerSpace=(r?153:83)+(small?8:0),optionH=small&&!compact?62:54,optionSpace=2*optionH+16,available=h-98-answerSpace-optionSpace;
  do{
   en=u.split(q.en,inside,enSize,true);
   zh=t.translation?u.split(q.zh,inside,cnSize,false):[];
@@ -56,45 +62,47 @@ function quiz(a){
  for(const line of zh){u.text(line,l,ty+cnSize*.58,cnSize,'#a2dcf1','left',false,inside);ty+=cnSize*1.29}
  const ow=(inside-12)/2;
  for(let i=0;i<4;i++){
-  const id='option'+i,xx=l+i%2*(ow+12),yy=optionTop+Math.floor(i/2)*63;
+  const id='option'+i,xx=l+i%2*(ow+12),yy=optionTop+Math.floor(i/2)*(optionH+9),cy=yy+optionH/2;
   const active=r&&q.correct===i,miss=r&&r.pick===i&&!r.ok,on=!r&&(u.hover===id||u.down===id);
   const color=active?C.mint:miss?'#ffad93':on?C.gold:'#93b6cc';
-  u.shape(xx,yy+4,ow,54,8,active?'#307c6a':miss?'#873e34':'#071a2c');
-  u.shape(xx,yy,ow,54,8,active?'#115558':miss?'#603439':on?'#235977':'#143752',color,on||active||miss?1.8:1);
-  u.dot(xx+27,yy+27,15,active?'#0b4540':miss?'#51272d':'#0b2841',color);
-  if(active||miss)u.sym(active?'check':'x',xx+27,yy+27,17,color);
-  else u.text('ABCD'[i],xx+27,yy+27,16,color);
-  let size=19,lines;
+  u.shape(xx,yy+4,ow,optionH,8,active?'#307c6a':miss?'#873e34':'#071a2c');
+  u.shape(xx,yy,ow,optionH,8,active?'#115558':miss?'#603439':on?'#235977':'#143752',color,on||active||miss?1.8:1);
+  u.dot(xx+27,cy,15*big,active?'#0b4540':miss?'#51272d':'#0b2841',color);
+  if(active||miss)u.sym(active?'check':'x',xx+27,cy,17*big,color);
+  else u.text('ABCD'[i],xx+27,cy,16*big,color);
+  let size=19*big,lines;
   do{
    lines=u.split(q.options[i],ow-62,size,true);
    if(lines.length<=2||size<=13)break;
    size-=.5;
   }while(true);
-  lines.forEach((line,j)=>u.text(line,xx+52,yy+27+(j-(lines.length-1)/2)*Math.min(22,46/lines.length),size,active||miss?color:C.text,'left',true,ow-62));
-  if(!r&&!a.pendingAnswer)u.hit(id,xx,yy,ow,54,()=>a.answer(i),'ABCD'[i]+'  '+q.options[i])
+  lines.forEach((line,j)=>u.text(line,xx+52,cy+(j-(lines.length-1)/2)*Math.min(22*big,(optionH-8)/lines.length),size,active||miss?color:C.text,'left',true,ow-62));
+  if(!r&&!a.pendingAnswer)u.hit(id,xx,yy,ow,optionH,()=>submit(a,i),'ABCD'[i]+'  '+q.options[i])
  }
  if(r){
   const c=r.ok?C.mint:r.pick<0?C.gold:'#ffb091';
   const heading=r.pick<0?'已跳过':r.ok?'回答正确':'再想一想';
-  u.text(heading+'   ·   正确选项 '+('ABCD'[q.correct])+(r.reward?'   ·   '+r.reward:''),l,bot-105,17.5,c,'left',true,inside);
-  let sz=16.7;
+  u.text(heading+'   ·   正确选项 '+('ABCD'[q.correct])+(reward?'   ·   '+reward:''),l,bot-105-(small?8:0),17.5*big,c,'left',true,inside);
+  let sz=16.7*big;
   while(u.split(q.why,inside,sz).length>2&&sz>14)sz-=.4;
   const why=u.split(q.why,inside,sz);
   sz=Math.min(sz,47/why.length);
-  why.forEach((line,i)=>u.text(line,l,bot-87+(i+.5)*Math.min(21,42/why.length),sz,C.text,'left',false,inside));
+  why.forEach((line,i)=>u.text(line,l,bot-87-(small?8:0)+(i+.5)*Math.min(21,42/why.length),sz,C.text,'left',false,inside));
   const next=live,more=t.practice&&!t.back,wait=live?Math.ceil(a.sim.players[a.side].quizWait||0):0;
-  if(next||more)u.button('back',live?'返回战局':'结束练习',l,bot-43,152,45,()=>a.close(),{size:17});
-  u.button('next',wait?'下一题 · '+wait+' 秒':next||more?'下一题':t.back?'返回列表':live?'返回战局':'完成',right-182,bot-43,182,45,()=>{
+  if(next||more)u.button('back',live?'返回战局':'结束练习',l,bot-45*big,152,45*big,()=>a.close(),{size:17*big});
+  u.button('next',wait?'下一题 · '+wait+' 秒':next||more?'下一题':t.back?'返回列表':live?'返回战局':'完成',right-182,bot-45*big,182,45*big,()=>{
    if(wait)return;
    if(next)a.ask();else if(more)a.drill(q.advanced,null,'',t.scope);else a.close()
-  },{gold:!wait,muted:!!wait,arrow:!wait&&(next||more),size:18})
+  },{gold:!wait,muted:!!wait,arrow:!wait&&(next||more),size:18*big})
  }else{
-  const hint=a.pendingAnswer?'等待服务器判定…':live?'当前奖励 · '+M.bonus(a.sim,a.side).name+'    连对加成，答错冷却 5 秒。':'自由练习，作答后查看中文解析。';
-  u.text(hint,l,bot-20,16,C.soft,'left',false,inside-175);
-  u.button('skip',live?'跳过本题':t.back?'返回列表':'换一题',right-143,bot-43,143,45,()=>{
+  if(live&&!a.pendingAnswer){
+   u.text('现在答对    '+forecast(a.sim,a.side).label,l,bot-38,17*big,C.gold,'left',true,inside-175);
+   u.text('连对有加成，答错冷却 5 秒',l,bot-13,15.5*big,C.soft,'left',false,inside-175)
+  }else u.text(a.pendingAnswer?'等待服务器判定…':'自由练习，作答后查看中文解析。',l,bot-20,16*big,C.soft,'left',false,inside-175);
+  u.button('skip',live?'跳过本题':t.back?'返回列表':'换一题',right-143,bot-45*big,143,45*big,()=>{
    if(a.pendingAnswer)return;
    if(live)a.answer(-1);else if(t.back)a.close();else a.drill(q.advanced,null,'',t.scope);
-  },{size:17,muted:a.pendingAnswer})
+  },{size:17*big,muted:a.pendingAnswer})
  }
 }
 function listing(a,wrong){

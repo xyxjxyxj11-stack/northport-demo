@@ -2,6 +2,7 @@
 const {C,clock,sides,numfont}=require('./paint');
 const M=require('./sim'),B=require('./bank');
 const {harbor}=require('./lens');
+const {version}=require('../package.json');
 function background(a,shade=true){
  const u=a.ui,w=u.w,h=u.h,c=u.c,t=u.t;
  const live=harbor(a);
@@ -22,15 +23,15 @@ function flourish(u,x,y,w){
  u.diamond(x-19,y,3,C.gold);u.diamond(x+19,y,3,C.gold);u.crest(x,y,13)
 }
 function topActions(a){
- const u=a.ui,sy=a.top+38,x=u.w-41-a.safe-a.extra;
- u.roundBtn('help','help',x,sy,22,()=>a.pop('help'),'玩法指南');
- u.roundBtn('sound',a.pref.sound?'audio':'quiet',x-58,sy,22,()=>a.toggleSound(),'音乐与音效');
+ const u=a.ui,sy=a.top+43,x=u.w-45-a.safe-a.extra;
+ u.roundBtn('help','help',x,sy,27,()=>a.pop('help'),'玩法指南');
+ u.roundBtn('sound',a.pref.sound?'audio':'quiet',x-68,sy,27,()=>a.toggleSound(),'音乐与音效');
 }
 function sunlight(a){
- const u=a.ui,v=a.lens,n=a.lightMode||0,right=u.w-a.safe-a.extra-127;
- const y=a.top+38,x=right-128;
+ const u=a.ui,v=a.lens,n=a.lightMode||0,right=u.w-a.safe-a.extra-154;
+ const y=a.top+43,x=right-134;
  const label=['日夜流转','晴昼','落日','星夜'][n];
- u.round(x,y-22,128,44,22,'rgba(6,28,50,.85)','#debe83',1.22);
+ u.round(x,y-26,134,52,26,'rgba(6,28,50,.85)','#debe83',1.22);
  const j=x+26;
  if(a.light?.night>.6){
   u.dot(j,y,11,'#fff1c3');u.dot(j+4,y-4,9,'#16354e');u.diamond(j+6,y-6,3,C.gold)
@@ -41,22 +42,30 @@ function sunlight(a){
   }
   u.dot(j,y,7,u.color(y-9,18,'#fffabc','#fda345'))
  }
- u.text(label,x+81,y,16.2,'#ffebc2');
- u.hit('daylight',x,y-24,128,48,()=>{a.lightMode=(n+1)%4},'切换日夜 · '+label);
+ u.text(label,x+84,y,17.4,'#ffebc2');
+ u.hit('daylight',x,y-30,134,60,()=>{a.lightMode=(n+1)%4},'切换日夜 · '+label);
  const turned=Math.abs(v.orbit||0)>.02||Math.abs(v.elevation||0)>.02;
  const r=u.w-a.safe-21,b=u.h-a.bottom-31;
  u.round(r-188,b-21,188,42,21,'rgba(3,24,43,.68)','#bad7d5');
  u.crest(r-162,b,14);
  u.text(turned?'点此复位视角':'拖动海面看船',r-83,b,17,C.text);
- u.hit('homeCamera',r-188,b-24,188,48,()=>{
+ u.hit('homeCamera',r-188,b-29,188,58,()=>{
   if(turned){v.orbit=0;v.elevation=0}
   else{v.orbit=-.84;v.elevation=.157}
  },turned?'复位首页视角':'切换航行视角')
 }
+function homeGoal(a){
+ const saved=a.learn.saved?.sim;
+ if(saved){
+  const end=saved.quick?M.QUICK_TIME:saved.t<M.NORMAL?M.NORMAL:M.END;
+  return (saved.quick?'快局':'经典局')+'剩余 '+clock(end-saved.t)+(saved.quick?'    ·    已累计 '+saved.players[0].hold+' 秒':'')
+ }
+ return a.pref.quick?'3 分钟争岛   ·   占 2 岛累计 '+M.QUICK_GOAL+' 秒获胜':'经典海战    ·    15 分钟，4 种胜法'
+}
 function home(a){
  background(a,false);const u=a.ui,w=u.w,h=u.h,c=u.c,t=u.t;
- const cy=h*.482,scale=Math.min(h/640,w/1120,1.09),cx=Math.max(w*.259,220*scale+a.safe+26);
- const titleW=438*scale,btnW=314*scale,bh=68*scale;
+ const cy=a.top+(h-a.top-a.bottom)*.47,scale=Math.min((h-a.top-a.bottom)/609,(w-2*a.safe)/1082,1.09);
+ const titleW=425*scale,btnW=366*scale,bh=76*scale,cx=Math.max(w*.259,titleW/2+a.safe+26);
  u.glow(cx,cy-66*scale,titleW*.77,'rgba(0,19,43,.48)');
  flourish(u,cx,cy-228*scale,titleW*.77);
  if(u.img.title)u.picture('title',cx,cy-148*scale,titleW);
@@ -72,27 +81,28 @@ function home(a){
  }
  c.save();c.shadowColor='#031933';c.shadowBlur=5;c.shadowOffsetY=2;
  u.text('N O R T H P O R T',cx,cy-77*scale,20*scale,'#ffe5ad','center',true,0,numfont);
- u.text(a.pref.quick?'Edexcel  IAL    ·    三分钟夺岛':'Edexcel  IAL    ·    经典海战',cx,cy-46*scale,16.5*scale,'#e4f5fb','center',false);
+ u.text(homeGoal(a),cx,cy-40*scale,19*scale,'#edf9ff','center',true,titleW);
  c.restore();
- const x=cx-btnW/2,y=cy-4*scale;
- u.button('ai',a.learn.saved?'继续游戏':a.pref.quick?'快速开局':'经典开局',x,y,btnW,bh,()=>a.play(),{gold:true,fancy:true,size:24*scale,arrow:true});
- u.sprite('ships',1,x+bh*.62,y+bh*.42,bh*.96,bh*.96);
+ const x=cx-btnW/2,y=cy;
+ u.button('ai',a.learn.saved?'继续游戏':a.pref.quick?'快速开局':'经典开局',x,y,btnW,bh,()=>a.play(),{gold:true,size:27*scale,arrow:true,centered:true});
+ u.sprite('ships',1,x+bh*.63,y+bh*.45,bh*.88,bh*.88);
  const preview=a.kit.preview;
- u.button(preview?'shareDemo':'friends',preview?'分享试玩':a.learn.session?'返回好友房间':'好友约战',x,y+bh+15*scale,btnW,bh,()=>preview?a.pop('shareDemo'):a.prepare('friends'),{fancy:true,size:23*scale,arrow:true,edge:'#dcbb79'});
- u.icon(10,x+bh*.61,y+bh*1.50+15*scale,bh*.76);
- const jy=y+bh*2+37*scale;
+ const second=y+bh+16*scale;
+ u.button(preview?'shareDemo':'friends',preview?'分享试玩':a.learn.session?'返回好友房间':'好友约战',x,second,btnW,63*scale,()=>preview?a.pop('shareDemo'):a.prepare('friends'),{size:22.5*scale,icon:10,iconScale:.76,arrow:true,centered:true,edge:'#96bacb'});
+ const jy=second+81*scale;
  const mini=(id,title,xx,icon,fn)=>{
   const span=(btnW-12*scale)/2;
-  u.round(xx,jy,span,47*scale,22*scale,a.hover===id?'rgba(16,69,94,.93)':'rgba(4,26,46,.79)','rgba(255,220,146,.63)');
-  u.icon(icon,xx+26*scale,jy+23*scale,38*scale);
-  u.text(title,xx+span*.60,jy+24*scale,18*scale,'#fff0cf');
-  u.hit(id,xx,jy-5*scale,span,57*scale,fn,title);
+  u.round(xx,jy,span,54*scale,27*scale,a.hover===id||u.down===id?'rgba(16,69,94,.96)':'rgba(4,26,46,.84)','rgba(190,221,232,.74)');
+  u.icon(icon,xx+31*scale,jy+27*scale,41*scale);
+  u.text(title,xx+span*.605,jy+27*scale,19*scale,C.text);
+  u.hit(id,xx,jy-5*scale,span,64*scale,fn,title);
  };
  mini('settings','选科设置',x,11,()=>a.config());
  mini('journal','学习日志',cx+6*scale,8,()=>{a.view='journal';a.page=0});
  topActions(a);
- if(u.live)sunlight(a);else u.text('北港群岛   /   01',w-27-a.safe,h-a.bottom-26,15,'#f6eacb','right',true);
- u.text(a.renderer&&!a.renderer.lost&&!a.disable3d?'3D   /   3.1':'轻量海图   /   3.1',25+a.safe,h-a.bottom-24,14,'#c1dbdf','left',true);
+ if(u.live)sunlight(a);
+ const mode=a.renderer&&!a.renderer.lost&&!a.disable3d?'3D':'轻量海图';
+ u.text('Edexcel IAL    /    '+mode+'    /    v'+version,25+a.safe,h-a.bottom-26,14,'#c1dbdf','left',true);
 }
 function pane(a,w0,h0,stage=''){
  const u=a.ui,w=Math.min(u.w-62-2*a.safe,w0),h=Math.min(u.h-42-a.bottom-a.top,h0);
@@ -182,7 +192,7 @@ function prepare(a){
   for(let i=0;i<2;i++)u.button(i?'classic':'quick',i?'经典 15 分':'快局 3 分',bx+i*(bw+9)/2,dy-88,(bw-9)/2,52,()=>{a.pref.quick=!i;a.learn.profile()},{on:a.pref.quick===!i,size:17});
   u.text('对手难度',bx,dy,16,C.soft,'left');
   for(let i=0;i<3;i++){let d=a.pref.difficulty===i;u.button('level'+i,['轻松','标准','挑战'][i],bx+i*(bw+8)/3,dy+19,(bw-16)/3,48,()=>{a.pref.difficulty=i;a.learn.profile()},{on:d,size:17})}
-  u.text(a.pref.quick?'点岛派船   ·   港口自动经营':'可调速度   ·   4 种胜利方式',mid,bottom-116,15,C.soft);
+  u.text(a.pref.quick?'占 2 岛，累计 '+M.QUICK_GOAL+' 秒获胜':'可调速度   ·   4 种胜利方式',mid,bottom-116,16,C.soft);
   u.button('start',a.learn.saved?'新开一局':'开始游戏',bx,bottom-89,bw,62,()=>a.begin(),{gold:true,sym:'play',size:22})
  }else if(join){
   u.para('准备好后进入房间，与好友一同准备开局。',bx,bottom-191,bw,17,C.soft,26);

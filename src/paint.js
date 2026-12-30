@@ -162,10 +162,12 @@ class Paint{
   if(opt.icon!=null)this.icon(opt.icon,x+h*.55,y+h*.48,h*(opt.iconScale||.88));
   if(opt.sym)this.sym(opt.sym,x+h*.55,y+h/2,h*.48,col);
   if(opt.arrow)this.sym('arrow',x+w-h*.46,y+h/2,h*.38,hot?'#874b10':C.gold);
-  const dx=(opt.icon!=null||opt.sym?h*.36:0)-(opt.arrow?h*.22:0);
-  this.text(label,x+w/2+dx,y+h/2,opt.size||Math.min(h*.4,20),col,'center',true,w-(opt.icon!=null||opt.sym?h*.92:12)-(opt.arrow?h*.65:0));
+  const dx=opt.centered?0:(opt.icon!=null||opt.sym?h*.36:0)-(opt.arrow?h*.22:0);
+  const tw=w-(opt.icon!=null||opt.sym?h*.92:12)-(opt.arrow?h*.65:0);
+  this.text(label,x+w/2+dx,y+h*(opt.detail ? .355 : .5),opt.size||Math.min(h*.4,20),opt.detail&&opt.muted?C.soft:col,'center',true,tw);
+  if(opt.detail)this.text(opt.detail,x+w/2+dx,y+h*.692,opt.detailSize||16,hot?'#5b330c':C.text,'center',true,tw);
   if(down)c.restore();
-  this.hit(id,x,y,w,h,fn,label);
+  this.hit(id,x,y,w,h,fn,opt.detail?label+' · '+opt.detail:label);
  }
  roundBtn(id,sym,x,y,r,fn,label){
   const hot=this.hover===id||this.down===id;

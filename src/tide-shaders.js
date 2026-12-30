@@ -164,4 +164,46 @@ const oceanFS = [
  ' gl_FragColor=vec4(rgb,1.);',
  '}'
 ].join('\n');
-module.exports={solidVS,solidFS,shadowFS,oceanVS,oceanFS};
+// A small strip at the waterline of each sailing ship. Reuse the ocean's
+// noise texture instead of running a fleet loop on every pixel of the sea.
+const wakeVS=`
+precision highp float;
+attribute vec2 corner;
+uniform mat4 view,world;
+uniform vec3 drive;
+varying vec2 q;
+void main(){
+ q=vec2(mix(-.14,drive.y,corner.x),corner.y*(1.09+.64*drive.x));
+ gl_Position=view*world*vec4(.83-q.x,.016,q.y,1.);
+}`;
+const wakeFS=`
+precision highp float;
+uniform sampler2D waves;
+uniform vec3 drive;
+varying vec2 q;
+void main(){
+ float power=drive.x,t=drive.z;
+ float d=max(.0,q.x),f=d/drive.y;
+ vec2 travel=vec2(d-1.13*t,q.y);
+ vec4 churn=texture2D(waves,travel*vec2(.34,.59));
+ vec4 fleck=texture2D(waves,travel*.91+vec2(.21*t,-.07*t));
+ float froth=.52*churn.b+.35*fleck.b+.13*churn.a;
+ float z=abs(q.y+(.07+.085*power)*(froth-.5));
+ float spread=.105+.27*sqrt(d)+(.068+.031*power)*d;
+ float crest=z-spread+.041*sin(8.*d-4.3*t+churn.r*2.);
+ float width=.071+.06*power+.043*f;
+ float lip=1.-smoothstep(.015,width,abs(crest));
+ float trough=1.-smoothstep(.01,.055+.035*power,abs(crest+.14));
+ float wash=(1.-smoothstep(.06,.39+.145*d,z))*smoothstep(1.16,1.91,d);
+ float ridge=.5+.5*sin(10.*d+z*5.5-8.*t+churn.g*3.4);
+ float bubbles=smoothstep(.31,.79,froth+.13*ridge);
+ float edge=lip*(.6+.64*bubbles)+trough*.7*bubbles;
+ float spray=wash*(.15+.69*bubbles)*(.81+.19*ridge);
+ float film=(1.-smoothstep(-.016,.24,crest))*(.106+.14*power);
+ float fade=(1.-smoothstep(.48,1.,f))*smoothstep(-.12,.145,q.x);
+ float opacity=clamp(edge+spray+film,.0,1.)*fade;
+ vec3 color=mix(vec3(.09,.77,.85),vec3(.97,1.,.99),
+                clamp(.41*lip+.74*bubbles+.2*ridge,.0,1.));
+ gl_FragColor=vec4(color,opacity);
+}`;
+module.exports={solidVS,solidFS,shadowFS,oceanVS,oceanFS,wakeVS,wakeFS};

@@ -1,18 +1,16 @@
 'use strict';
 // Shared HUD and game simulation, with an offscreen world canvas.
 const {start}=require('./client');
+const {audioKit}=require('./sea-audio');
 const lens=require('./lens');
 const ENV=require('./wx-env');
 const canvas=wx.createCanvas();
-let bg,enabled=false,active=true,launch=wx.getLaunchOptionsSync?wx.getLaunchOptionsSync():{};
-const sounds={};
-function sound(name,loop=false){
- if(!sounds[name]){
-  const a=wx.createInnerAudioContext();a.src='assets/'+name+'.mp3';a.loop=loop;a.volume=loop?.32:.58;
-  if(a.onError)a.onError(()=>{});sounds[name]=a;
- }return sounds[name]
-}
-function music(){if(active&&enabled){bg=sound('tide',true);bg.play()}else if(bg)bg.pause()}
+let active=true,launch=wx.getLaunchOptionsSync?wx.getLaunchOptionsSync():{};
+const audio=audioKit(()=>wx.createWebAudioContext?.(),name=>{
+ const a=wx.createInnerAudioContext();a.src='assets/'+name+'.mp3';a.loop=name==='tide';a.volume=a.loop?.32:.58;
+ if(a.onError)a.onError(()=>{});
+ return a
+},()=>!active);
 const base=ENV.SERVER.replace(/\/$/,'');
 let space='';
 const kit={canvas,wx:true,
@@ -25,8 +23,7 @@ const kit={canvas,wx:true,
  load(key){let v=wx.getStorageSync(space+key);return v===''?null:v},
  save(key,v){if(v==null)wx.removeStorageSync(space+key);else wx.setStorageSync(space+key,v)},
  raf(fn){requestAnimationFrame(fn)},
- sound(yes){enabled=yes;try{music()}catch(_){}},
- sfx(n){if(enabled){try{let a=sound(n);a.stop();a.play()}catch(_){}}},
+ ...audio,
  endpoint:base?base.replace(/^http/,'ws')+'/match':'',
  join:launch.query&&launch.query.join||'',
  socket(url,events){
@@ -49,12 +46,12 @@ const kit={canvas,wx:true,
    if(pinch){if(!e.touches?.length){pinch=false;lens.pinch(a,'end')}return}
    const t=e.changedTouches?.[0]||e.touches?.[0];if(t)a.pointer(kind,...coords(t))
   };
-  wx.onTouchStart(e=>touch('down',e));wx.onTouchEnd(e=>touch('up',e));wx.onTouchMove(e=>touch('move',e));
+  wx.onTouchStart(e=>{audio.unlock(a.view==='battle');touch('down',e)});wx.onTouchEnd(e=>touch('up',e));wx.onTouchMove(e=>touch('move',e));
   if(wx.onTouchCancel)wx.onTouchCancel(()=>{pinch=false;lens.pinch(a,'end');a.pointer('cancel',0,0)});
-  wx.onHide(()=>{active=false;music();a.visible(false)});
-  wx.onShow(o=>{active=true;music();a.visible(true);if(o.query&&o.query.join)a.invite(o.query.join)});
+  wx.onHide(()=>{active=false;a.visible(false)});
+  wx.onShow(o=>{active=true;a.visible(true);if(o.query&&o.query.join)a.invite(o.query.join)});
   if(wx.onWindowResize)wx.onWindowResize(()=>a.resize());
-  if(wx.onNetworkStatusChange)wx.onNetworkStatusChange(s=>{if(s.isConnected)a.visible(true)});
+  if(wx.onNetworkStatusChange)wx.onNetworkStatusChange(s=>{if(active&&s.isConnected)a.visible(true)});
   if(wx.showShareMenu)wx.showShareMenu({withShareTicket:false});
   if(wx.onShareAppMessage)wx.onShareAppMessage(()=>({title:'北港纪元 · 来一局海港策略对战',query:a.room?'join='+a.room:''}));
  }

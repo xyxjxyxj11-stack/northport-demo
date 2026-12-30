@@ -11,13 +11,15 @@ function confirm(a,title,details,no,yes,run,danger=false,other){
 }
 function pause(a){
  const u=a.ui,net=a.netPlay;
- const {x,y,w,h,cx,bottom,top}=u.frame(net?'对局菜单':'远航已暂停',net?'在线对战仍在继续，关闭菜单即可返回。':'本场已自动保存在这台设备，可稍后继续。',495,489,()=>a.close());
+ const g=a.sim,summary=g.quick?'我方累计 '+g.players[a.side].hold+' 秒   ·   对方 '+g.players[1-a.side].hold+' 秒   ·   剩余 '+clock(M.QUICK_TIME-g.t):'';
+ const sub=net?'在线对战仍在继续，关闭菜单即可返回。':summary||'本场已自动保存在这台设备，可稍后继续。';
+ const {x,y,w,h,cx,bottom,top}=u.frame(net?'对局菜单':'远航已暂停',sub,495,489,()=>a.close());
  const bx=x+38,bw=w-76;
  u.button('continue','返回战局',bx,top+9,bw,59,()=>a.close(),{gold:true,sym:'play',size:20});
  if(!net)u.button('save','保存并返回首页',bx,top+82,bw,53,()=>{if(a.backup())a.home();else a.toast('保存失败，请检查浏览器存储空间')},{size:20,sym:'anchor',on:true});
  else u.button('help','玩法指南',bx,top+82,bw,53,()=>a.pop('help'),{size:18,sym:'help'});
  u.button('sound',a.pref.sound?'音乐与音效 · 开':'音乐与音效 · 关',bx,top+148,bw,53,()=>a.toggleSound(),{size:18,sym:a.pref.sound?'audio':'quiet'});
- if(net&&a.sim.quick)u.text('控住两岛，累计 100 秒即可获胜',cx,top+241,17,C.aqua);else if(net)u.button('stats','查看双方进度',bx,top+214,bw,53,()=>a.pop('progress'),{sym:'flag',size:18});
+ if(net&&a.sim.quick)u.text(summary,cx,top+241,17,C.aqua,'center',true,bw);else if(net)u.button('stats','查看双方进度',bx,top+214,bw,53,()=>a.pop('progress'),{sym:'flag',size:18});
  else u.button('help','玩法指南',bx,top+214,bw,53,()=>a.pop('help'),{size:18,sym:'help'});
  u.button('surrender','认输并结算',bx,top+284,bw,53,()=>a.pop('quit'),{danger:true,size:18})
 }
@@ -48,13 +50,14 @@ function friends(a){
  u.text('双方可以各自选科。加入后按房主的模式开局。',cx,bottom-35,16,C.soft,'center',false,w-60)
 }
 function shortHelp(a){
- const u=a.ui,{x,y,w,top,cx,bottom}=u.frame('三分钟夺岛',a.renderer&&!a.disable3d?'拖海面旋转，双指缩放。点右侧帆船跟随舰队，点左侧罗盘回到全图。':'点一下就能派船，港口会自动造船和升级。',670,464,()=>a.close());
- const rows=[[10,'点岛派船','抢北港、星盘岛和金穗岛。点岛自动派队，或先选船队再点岛。'],[2,'守住两座','同时占住两座就开始得分。先累计 100 秒就赢，3 分钟到时得分高的一方赢。'],[8,'自选答题','答对加速整备、造船或科研，空闲获顺风。连对三题加成封顶，答错冷却 5 秒。']];
+ const u=a.ui,{x,y,w,top,cx,bottom}=u.frame('三分钟争岛',a.renderer&&!a.disable3d?'拖动旋转，双指缩放。点帆船跟随，点罗盘复位。':'港口自动造船和升级。',696,464,()=>a.close());
+ const rows=[[10,'点岛派船','点岛自动派队。想改道，先选下方船队再点岛。点己方主港可返航。'],[2,'占住两岛','占 2 岛开始累计，少于 2 岛暂停。先满 '+M.QUICK_GOAL+' 秒获胜，超时比累计时长。'],[8,'答题加速','答对优先加速整备、造船或科研，空闲时获顺风。连对有加成，答错冷却 5 秒。']];
  for(let i=0;i<rows.length;i++){
   const [icon,title,body]=rows[i],cy=top+39+i*87;
   u.round(x+28,cy-39,w-56,78,9,'#0b263d');
   u.icon(icon,x+69,cy,56);u.text(title,x+112,cy,18,C.gold,'left');
-  u.para(body,x+211,cy-12,w-258,16.5,C.text,24)
+  const lines=u.split(body,w-245,17);
+  lines.forEach((line,j)=>u.text(line,x+202,cy+23*(j-(lines.length-1)/2),17,C.text,'left',false,w-245))
  }
  u.button('ok','知道了',cx-119,bottom-59,238,56,()=>a.close(),{gold:true,size:20})
 }
@@ -122,7 +125,8 @@ function render(a){
  if(a.view==='battle')battle(a);else if(a.overlay)menu.background(a,false);else menu[a.view](a);
  if(a.overlay)overlays[a.overlay](a);
  network(a);showcase.paint(a);
- if(a.note&&a.note.until>a.time){
+ const inlineNote=a.view==='battle'&&a.sim.quick&&!a.overlay;
+ if(!inlineNote&&a.note&&a.note.until>a.time){
   const n=a.note,w=Math.min(690,u.w-55,Math.max(216,n.msg.length*18+56)),y=a.overlay?u.h-54-a.bottom:Math.min(u.h*.23,104+a.top);
   u.round(u.w/2-w/2,y-20,w,43,21,'rgba(3,23,41,.97)',n.type==='good'?C.mint:'#e9c27c',1.1);
   u.text(n.msg,u.w/2,y+2,17.2,n.type==='good'?C.mint:C.gold,'center',true,w-24)
