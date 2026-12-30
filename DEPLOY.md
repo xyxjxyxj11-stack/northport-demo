@@ -1,8 +1,14 @@
-# 北港纪元 3D · 3.2 部署说明
+# 北港纪元 3D · 3.3 部署说明
 
 [当前源码与运行包](https://github.com/xyxjxyxj11-stack/northport-demo/archive/refs/heads/source.zip) · [原试玩页](https://xyxjxyxj11-stack.github.io/northport-demo/) · [历史版本](https://xyxjxyxj11-stack.github.io/northport-demo/versions/)
 
 下载后进入解压目录即可使用 `runtime/`。修改源码后可运行 `pnpm install --frozen-lockfile` 和 `pnpm run runtime` 重建联机包。GitHub Pages 原试玩地址使用独立单机网页。
+
+## 升级造浪对战
+
+3.3 的房间服务器负责核对答案、储存次数、消耗和减速。待在玩房间结束后，将旧版 `runtime/` 备份，整体替换程序和网页，保留原学习数据目录与环境变量，重启服务。双方刷新网页再建房。新版服务支持两个旧客户端继续按原规则新建对局，版本不同的客户端不能进同一房间。单机存档继续沿用。
+
+验收时双方先派船。一方答对并点「立即造浪」，另一端打开题卡观察晃动和减速。4 秒后航速恢复，施放方在 14 秒内再答对只能储存。关闭画面晃动时仍要看到减速倒计时。原 GitHub Pages 试玩及自动更新网页包提供单机版，联机服务单独部署。
 
 ## Mac mini 上先试跑
 

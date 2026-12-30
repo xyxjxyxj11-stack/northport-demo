@@ -1,6 +1,8 @@
-# 北港纪元 3D · 3.2.0
+# 北港纪元 3D · 3.3.0
 
 [可玩版本档案](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [联机运行说明](https://github.com/xyxjxyxj11-stack/northport-demo/blob/source/DEPLOY.md)
+
+答对存 1 次造浪，点「立即造浪」或等对方冲岛再用。中招后屏幕和题卡一起晃，舰队减速 40%，持续 4 秒。想体验反击，选标准或挑战难度，先造浪，再派船出港。
 
 派船时能听到起锚声。开启顺风后，跟船看尾浪和船头水花。双方在同一座岛上交战时，岛体会短暂震动。
 
