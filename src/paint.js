@@ -35,7 +35,7 @@ class Paint{
   this.stage={x,y,size};
   return this.model(kind,x,y-(plate?.075:0)*size,size,plate)
  }
- pick(x,y){for(let i=this.zones.length-1;i>=0;i--)if(inside(this.zones[i],x,y))return this.zones[i];return null}
+ pick(x,y,zones=this.zones){for(let i=zones.length-1;i>=0;i--)if(inside(zones[i],x,y))return zones[i];return null}
  rect(x,y,w,h,col){if(w<=0||h<=0)return;const c=this.c;c.fillStyle=col;c.fillRect(x,y,w,h)}
  color(y,h,...colors){const g=this.c.createLinearGradient(0,y,0,y+h);colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g}
  hcolor(x,w,...colors){const g=this.c.createLinearGradient(x,0,x+w,0);colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g}

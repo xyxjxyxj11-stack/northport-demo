@@ -4,6 +4,7 @@ const {board,mapKey,mapCamera,chase,scene,port,craft,gulls,fringe}=require('./ar
 const {visualShips}=require('./navigation'),{model}=require('./space');
 const lens=require('./lens');
 const sea=require('./sea-fx');
+const {flatBreaker}=require('./wave-ships');
 const {illuminate}=require('./voyage');
 const {activity,breeze}=require('./signals');
 const {Mesh}=require('./mesh');
@@ -22,6 +23,7 @@ function compose(a,fx=sea.sample(a)){
  const g=a.sim,t=a.ui.t,nodes=board(a),ships=visualShips(a,nodes);
  const cam=(a.lens.follow!=null&&chase(a,ships,nodes))||mapCamera(a,nodes);
  const s=scene(cam,t,mapKey(a)),bodies=[];
+ s.hullTime=fx.still?0:fx.hullTime;
  illuminate(a,s);s.put('fringe',fringe,model());
  for(let i=0;i<nodes.length;i++){
   const v=nodes[i],own=g.ports[i].owner,select=a.hover==='port'+i||a.selected>=0&&(!g.quick||i!==1-a.side);
@@ -37,7 +39,7 @@ function compose(a,fx=sea.sample(a)){
  for(const v of ships){
   const {pos,yaw,s:sail,scale}=v;
   const b=fx.ships[sea.slot(sail)],close=a.lens.follow===sail.k&&sail.p===a.side;
-  craft(s,sail.p,sail.k,pos.x,pos.z,scale,yaw,b.moving,close,sail.k*2.942+sail.p);
+  craft(s,sail.p,sail.k,pos.x,pos.z,scale,yaw,b.moving,close,sail.k*2.942+sail.p,b.wave);
   sea.wake(s,v,b,close);
   if(b.moving&&!fx.still)breeze(s,v,g);
   if(sail.p===a.side&&sail.k===a.selected){
@@ -182,9 +184,12 @@ function flatFleet(a,b){
  for(const boat of ships){
   const {s,pos,yaw}=boat,fx=b.sea.ships[sea.slot(s)];
   const x=pos.x*scale,y=pos.z*depth,z=b.unit*(s.k%2===0?.45:.54);
-  const sy=y+(fx.still?0:1.6*Math.sin(a.ui.t*2.7+s.k+3*s.p));
-  sea.flatWake(a.ui,fx,x,sy+z*.23,z,Math.cos(yaw)*scale,-Math.sin(yaw)*depth);
-  units.push({s,x,y,z,sy})
+  const waterY=y+(fx.still?0:1.6*Math.sin(b.sea.hullTime*2.7+s.k+3*s.p));
+  const face=s.face===-1?-1:1,wave=fx.wave;
+  sea.flatWake(a.ui,fx,x,waterY+z*.23,z,Math.cos(yaw)*scale,-Math.sin(yaw)*depth);
+  if(wave)flatBreaker(a.ui,x,waterY+z*.25,z,face,wave);
+  const sy=wave?waterY-wave.lift*z*.55:waterY,roll=wave?.pitch?-face*wave.pitch:0;
+  units.push({s,x,y,z,sy,roll,waterY})
  }
  courses(a,cam,ships,b.sea.still);
  return units

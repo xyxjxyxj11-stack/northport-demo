@@ -75,6 +75,62 @@ test('online audio waits for server state and does not replay on reconnect, dupl
  for(let i=0;i<80;i++)syncAudio(a);
  assert.equal(JSON.stringify(a.sim),before)
 });
+function cast(g,p){
+ assert.ok(M.challenge(g,p,g.players[p].challenges,true));
+ assert.equal(M.issue(g,p,{kind:'wave'}),'')
+}
+test('only a successful cast plays water, with distinct attacker and defender cues',()=>{
+ for(const quick of [true,false]){
+  const {a,events}=round(quick);
+  a.castWave();a.ask();a.answer(B.get(0).correct);
+  assert.deepEqual(events,['coin']);
+  assert.equal(a.castWave(),true);a.castWave();syncAudio(a);
+  assert.deepEqual(events,['coin','surge']);
+  cast(a.sim,1);syncAudio(a);syncAudio(a);
+  assert.deepEqual(events,['coin','surge','breaker']);
+  events.length=0;a.setup();syncAudio(a);
+  assert.deepEqual(events,[])
+ }
+});
+test('network waves wait for accepted frames and ignore duplicates, rollbacks and elapsed effects',()=>{
+ const {a,events}=round();a.room='123456';a.netPlay=true;a.side=1;
+ const g=M.create(21,-1,false),frame=state=>a.remoteFrame({
+  id:'wave',state:structuredClone(state),answers:[],units:[],ids:[],net:{paused:false}
+ });
+ M.step(g);frame(g);events.length=0;a.cmd({kind:'wave'});frame(g);
+ assert.deepEqual(events,[]);
+ const old=structuredClone(g);
+ cast(g,1);frame(g);frame(g);frame(old);frame(g);
+ assert.deepEqual(events,['surge']);
+ a.offline=true;syncAudio(a);a.offline=false;frame(old);frame(g);
+ assert.deepEqual(events,['surge']);
+ cast(g,0);frame(g);frame(g);
+ assert.deepEqual(events,['surge','breaker']);
+ for(let i=0;i<70;i++)M.step(g);
+ cast(g,1);cast(g,0);frame(g);frame(g);
+ assert.deepEqual(events,['surge','breaker','breaker']);
+ for(let i=0;i<70;i++)M.step(g);
+ cast(g,0);const late=structuredClone(g);
+ for(let i=0;i<20;i++)M.step(g);
+ frame(g);frame(late);frame(g);
+ assert.deepEqual(events,['surge','breaker','breaker']);
+ assert.deepEqual(a.sim,g)
+});
+test('pause, hide, mute, reconnect and leaving battle cannot replay water from skipped frames',()=>{
+ for(const key of ['pause','quit','help','hidden','sound','offline','end']){
+  const {a,events}=round();
+  if(key==='sound')a.pref.sound=false;
+  else if(key==='offline'){a.netPlay=true;a.offline=true}
+  else if(key==='hidden')a.hidden=true;
+  else if(key==='end')a.view='result';
+  else a.overlay=key;
+  syncAudio(a);cast(a.sim,0);syncAudio(a);
+  a.hidden=a.offline=false;a.view='battle';a.pref.sound=true;a.overlay='';syncAudio(a);
+  if(key==='offline'){cast(a.sim,1);a.waitSeaFrame=false;syncAudio(a)}
+  syncAudio(a);assert.deepEqual(events,[],key);
+  if(key!=='offline'){cast(a.sim,1);syncAudio(a);assert.deepEqual(events,['breaker'],key)}
+ }
+});
 function mixer(state='running'){
  const clips=[],buffers=[],sources=[],contexts=[];
  const open=()=>{
@@ -86,7 +142,7 @@ function mixer(state='running'){
     return {getChannelData:()=>data}
    },
    createBufferSource(){
-    const s={connect(){},start(){this.live=true},stop(){this.live=false},disconnect(){this.disconnected=true}};
+    const s={connect(node){this.out=node},start(){this.live=true},stop(){this.live=false},disconnect(){this.disconnected=true}};
     sources.push(s);return s
    }
   };
@@ -133,4 +189,44 @@ test('suspended audio skips stale events and unsupported hosts only play existin
  const legacy=mixer('missing');legacy.kit.unlock(true);
  for(const n of ['anchor','wake','gust','impact'])legacy.kit.sfx(n);
  assert.deepEqual(legacy.clips,['tide','sail','bell','bell'])
+});
+test('waves share three voices, keep quiz feedback audible and release the gain on exit',()=>{
+ const {kit,contexts,sources,buffers,clips}=mixer();
+ kit.unlock(true);
+ const bus={gain:{setTargetAtTime(n){this.value=n}},connect(){},disconnect(){this.disconnected=true}};
+ contexts[0].createGain=()=>bus;
+ for(const n of ['anchor','gust','impact','surge','surge'])kit.sfx(n);
+ assert.equal(sources.length,4);assert.equal(sources.filter(s=>s.live).length,3);
+ assert.ok(sources[1].disconnected);assert.equal(sources[3].out,bus);
+ assert.equal(bus.gain.value,1);
+ const {a}=round();a.kit=kit;a.ask();assert.equal(bus.gain.value,.4);
+ kit.sfx('coin');cast(a.sim,1);syncAudio(a);
+ assert.equal(sources.at(-1).out,bus);assert.ok(sources[3].disconnected);
+ assert.equal(sources.filter(s=>s.live).length,3);assert.deepEqual(clips,['tide','coin']);
+ a.close();assert.equal(bus.gain.value,1);
+ const peaks=buffers.map(({data,rate,ch})=>{
+  assert.equal(ch,1);assert.equal(rate,22050);
+  assert.equal(data[0],0);assert.equal(data.at(-1),0);
+  return data.reduce((m,x)=>Math.max(m,Math.abs(x)),0)
+ });
+ assert.ok(peaks.slice(-2).every(v=>v>.09&&v<.2));
+ assert.ok(peaks.sort((x,y)=>y-x).slice(0,3).reduce((a,b)=>a+b)<1);
+ contexts[0].currentTime=1;kit.sfx('surge');assert.equal(sources.at(-1).buffer,sources[3].buffer);
+ a.view='home';syncAudio(a);
+ assert.ok(bus.disconnected&&contexts[0].closed&&sources.every(s=>s.disconnected))
+});
+test('WeChat without gain uses quiet PCM and missing or suspended Web Audio leaves quiz clips alone',()=>{
+ const limited=mixer();limited.kit.unlock(true);
+ for(const n of ['surge','breaker'])limited.kit.sfx(n);
+ assert.equal(limited.buffers.length,2);
+ for(const {data} of limited.buffers){
+  const peak=data.reduce((m,x)=>Math.max(m,Math.abs(x)),0);
+  assert.ok(peak>.03&&peak<.08)
+ }
+ for(const state of ['missing','suspended','running']){
+  const {kit,contexts,clips,sources}=mixer(state);kit.unlock(true);
+  if(state==='running')contexts[0].createBuffer=()=>{throw Error('unsupported')};
+  kit.sfx('coin');kit.sfx('surge');kit.sfx('breaker');kit.sfx('no');
+  assert.deepEqual(clips,['tide','coin','no']);assert.equal(sources.length,0)
+ }
 });

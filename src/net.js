@@ -1,5 +1,8 @@
 'use strict';
 const {VERSION}=require('./sim'),B=require('./bank');
+// The save format stays compatible. A wave-capable client must not join an
+// older server or play against a client without the controls.
+const MATCH_VERSION=VERSION+'.wave1';
 // A socket maps to one seat. On reconnect only non-sensitive server-issued
 // resume credentials are sent, never a client-supplied game state.
 class Link{
@@ -27,16 +30,19 @@ class Link{
      if(this.serial!==ticket)return;
      this.connected=true;
      const saved=a.learn.session;
-     this.send({type:'hello',v:VERSION,bank:B.REV,quick:a.pref.quick,action:this.action,room:this.code,key:this.action==='resume'&&saved?saved.key:'',units:a.pref.units});
+     this.send({type:'hello',v:MATCH_VERSION,bank:B.REV,quick:a.pref.quick,action:this.action,room:this.code,key:this.action==='resume'&&saved?saved.key:'',units:a.pref.units});
     },
     close:lost,
     message:m=>{
      if(this.serial!==ticket)return;
      this.received=Date.now();
      if(m.type==='seat'){
-      a.pending='';a.offline=false;a.side=m.p;a.room=m.room;a.shareData=null;
+      // A resumed seat has no game state yet. Lock input and seed effects
+      // from its first frame, even when no render ran during the outage.
+      a.pending='';a.offline=!!m.started;a.waitSeaFrame=!!m.started;
+      a.side=m.p;a.room=m.room;a.shareData=null;
       a.learn.remote({room:m.room,key:m.key,at:Date.now()});
-      this.tries=0;this.seq=m.seq||0;this.pending=null;a.pendingAnswer=false;
+      this.tries=0;this.seq=m.seq||0;this.pending=null;a.pendingAnswer=false;a.pendingWave=0;
       if(!m.started){
        a.view='room';a.overlay='';a.wait=m.wait;
        if(a.kit.getShare)a.kit.getShare(m.room,d=>{if(a.room===m.room)a.shareData=d});
@@ -52,14 +58,22 @@ class Link{
        this.stop(false);a.learn.remote(null);a.room='';a.pending='';a.offline=false;
        a.overlay='';a.view='home';a.netPlay=false;a.sim=null;
       }
-      a.pendingAnswer=false;a.toast(m.msg||'未能执行指令')
+      // A delayed denial for one action must not release a later request.
+      if(m.seq==null||m.seq===this.pending){this.pending=null;a.pendingAnswer=false}
+      if(m.seq==null||m.seq===a.pendingWave)a.pendingWave=0;
+      a.toast(m.msg||'未能执行指令')
      }
     }
    })
   }catch(_){lost()}
  }
  send(m){if(this.connected&&this.socket){try{this.socket.send(m);return true}catch(e){this.lost()}}return false}
- cmd(cmd){const seq=++this.seq;const ok=this.send({type:'cmd',seq,cmd});if(ok&&cmd.kind==='answer')this.pending=seq;return ok}
+ cmd(cmd){
+  if(cmd.kind==='wave')cmd={kind:'wave'};
+  const seq=++this.seq,ok=this.send({type:'cmd',seq,cmd});
+  if(ok&&cmd.kind==='answer')this.pending=seq;
+  return ok
+ }
  tick(now){
   if(this.closed||this.a.hidden)return;
   if(this.next){if(now>=this.next)this.connect();return}
@@ -72,8 +86,8 @@ class Link{
   if(sendLeave)this.send({type:'leave'});
   this.serial++;this.connected=false;this.closed=true;this.next=0;this.pending=null;
   if(this.socket){try{this.socket.close()}catch(_){}this.socket=null}
-  this.a.pendingAnswer=false;this.a.offline=false;this.a.pending='';
+  this.a.pendingAnswer=false;this.a.pendingWave=0;this.a.offline=false;this.a.pending='';
   if(sendLeave){this.a.learn.remote(null);this.a.room=''}
  }
 }
-module.exports={Link};
+module.exports={Link,MATCH_VERSION};

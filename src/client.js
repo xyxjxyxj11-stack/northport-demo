@@ -4,6 +4,7 @@ const B=require('./bank'),M=require('./sim');
 const {Learner}=require('./learner'),{Link}=require('./net');
 const {render}=require('./screens');
 const lens=require('./lens');
+const W=require('./wave'),waveView=require('./wave-view');
 const {syncAudio}=require('./sea-audio');
 function seed(){return (Math.random()*0xffffffff)>>>0}
 class Client{
@@ -34,19 +35,30 @@ class Client{
  paint(){
   const u=this.ui,c=u.c,r=this.ratio;
   if(this.rot)c.setTransform(0,r,-r,0,this.kit.canvas.width,0);else c.setTransform(r,0,0,r,0,0);
+  const zones=u.zones,dx=this.waveTransform?.tx||0,dy=this.waveTransform?.ty||0;
   u.start(this.W,this.H,this.time,this.hover,this.down?.id);
+  waveView.begin(this);
+  if(this.waveTransform||dx||dy)waveView.track(this,zones,dx,dy);
   render(this);
+  waveView.finish(this);
   if(this.focused){const z=u.zones.find(i=>i.id===this.focused);if(z)u.round(z.x,z.y,z.w,z.h,7,null,'#fff3bc',3)}
   if(this.kit.showLayout)this.kit.showLayout(u.zones,this.view+'/'+this.overlay)
  }
  coords(x,y){return this.rot?[y/this.scalex,(this.layout.w-x)/this.scalex]:[x/this.scalex,y/this.scalex]}
  pointer(kind,cx,cy){
   const [x,y]=this.coords(cx,cy);const z=this.ui.pick(x,y);this.dirty=true;
+  this.cursorX=x;this.cursorY=y;
   if(lens.gesture(this,kind,x,y,z))return;
-  if(kind==='down'){this.down=z;this.pointerStart={x,y};this.focused=null;return}
+  if(kind==='down'){this.down=z;this.pointerStart={x,y,overlay:this.overlay,wave:!!this.waveTransform};this.focused=null;return}
   if(kind==='move'){this.hover=z?.id||null;return}
   const prior=this.down;this.down=null;this.hover=null;
-  if(kind==='up'&&prior&&z&&prior.id===z.id)this.activate(z);
+  if(kind!=='up'||!prior||!z)return;
+  const start=this.pointerStart;
+  // During a swell, a stationary finger can release over a different target.
+  // Keep normal drag cancellation and never carry touches into another panel.
+  const swept=start&&(this.waveTransform||start.wave)&&this.view==='battle'&&start.overlay===this.overlay&&
+   Math.hypot(x-start.x,y-start.y)<12&&(!this.overlay||this.overlay==='quiz');
+  if(prior.id===z.id||swept)this.activate(z);
  }
  activate(z){if(!z)return;this.note=null;this.kit.sfx('tap');z.fn();this.paint()}
  byId(id){this.activate(this.ui.zones.find(z=>z.id===id))}
@@ -63,19 +75,20 @@ class Client{
    if(k==='Backspace'){this.byId('erase');return true}
    if(k==='Enter'){this.byId('joinRoom');return true}
   }
+  if(this.overlay==='quiz'&&k.toLowerCase()==='w'&&this.question?.result?.ok){this.byId('wave');return true}
   if(this.overlay==='quiz'&&/^[a-dA-D]$/.test(k)){this.byId('option'+(k.toUpperCase().charCodeAt(0)-65));return true}
   if(this.view==='battle'&&!this.overlay){
    if(this.cam&&(k==='0'||k==='Home')){lens.reset(this);return true}
    if(this.cam&&['+','=','-'].includes(k)){lens.zoom(this,this.lens.zoom*(k==='-'?.759:1.32));return true}
    if(this.cam&&['ArrowLeft','ArrowRight'].includes(k)){this.lens.yaw+=k==='ArrowLeft'?.195:-.195;this.dirty=true;return true}
    if(/^[1-4]$/.test(k)){this.byId('ship'+(Number(k)-1));return true}
-   const action=({' ':'pause',q:'challenge',b:'build',r:'tech',f:'boost',s:'speed'})[k.toLowerCase()];
+   const action=({' ':'pause',q:'challenge',b:'build',r:'tech',f:'boost',w:'wave',s:'speed'})[k.toLowerCase()];
    if(action){this.byId(action);return true}
   }return false
  }
  visible(state){
   this.hidden=!state;syncAudio(this);
-  if(!state){this.backup();if(this.kit.wx)this.net.hide();return}
+  if(!state){if(this.sim)waveView.seed(this);this.backup();if(this.kit.wx)this.net.hide();return}
   this.last=Date.now();this.net.received=this.last;this.net.show();this.learn.sync();this.resize()
  }
  backup(){
@@ -99,6 +112,10 @@ class Client{
   if(this.dirty||!this.paintAt||now-this.paintAt>=((this.view==='battle'&&!this.paused())?30:48)){
    this.paintAt=now;this.paint();this.dirty=false
   }
+ }
+ toggleMotion(){
+  if(waveView.systemReduced()){this.toast('系统已开启减弱动态效果');return}
+  this.pref.reducedMotion=!this.pref.reducedMotion;this.learn.profile();this.dirty=true
  }
  toggleSound(){this.pref.sound=!this.pref.sound;this.kit.sound(this.pref.sound);syncAudio(this);this.learn.profile()}
  invite(code){
@@ -152,8 +169,9 @@ class Client{
   this.selected=-1;this.overlay='';this.view='battle';this.note=null;
   this.acc=0;this.last=Date.now();this.question=null;this.page=0;this.latest=this.sim.serial;this.finished=false;this.pendingAnswer=false;
   this.replay=[];this.indicators=[];this.dirty=true;this.snapOld=null;this.snapAt=Date.now();
+  this.pendingWave=0;this.waitSeaFrame=false;waveView.seed(this);
   syncAudio(this,true);
-  if(!this.sim.tick&&!this.sim.players[this.side].moves)this.kit.sfx('sail')
+  if(!this.sim.tick&&!this.sim.players[this.side].moves&&!this.sim.players.some(p=>p.waveId))this.kit.sfx('sail')
  }
  startAI(resume){
   const old=resume&&this.learn.saved;
@@ -177,9 +195,14 @@ class Client{
   const fresh=this.view!=='battle'||this.roundId!==m.id;
   const prev=this.sim,oldAnswers=this.answers.length;
   this.sim=m.state;this.netPlay=true;this.status=m.net;this.ids=m.ids;this.units=m.units;this.roundId=m.id;this.speed=1;
+  const resume=this.waitSeaFrame;
   this.waitSeaFrame=false;
+  if(this.pendingWave&&m.ack>=this.pendingWave)this.pendingWave=0;
   if(fresh)this.setup();
-  else{this.snapOld=prev;this.snapAt=Date.now();syncAudio(this);this.checkEvents()}
+  else{
+   if(resume)waveView.seed(this);
+   this.snapOld=prev;this.snapAt=Date.now();syncAudio(this,!!resume);this.checkEvents()
+  }
   this.answers=m.answers;
   for(let j=fresh?0:oldAnswers;j<this.answers.length;j++){
    let answer=this.answers[j];this.addRecord(answer);
@@ -215,7 +238,20 @@ class Client{
   if(m.kind==='build'||m.kind==='research')this.kit.sfx('bell');
   if(!this.netPlay)syncAudio(this);
   if(m.kind==='surrender'&&!this.netPlay)this.finish();
-  this.dirty=true;
+  this.dirty=true;return true
+ }
+ castWave(){
+  const g=this.sim,p=this.side,t=this.question;
+  if(!g||this.view!=='battle'||g.end||this.hidden||this.offline||this.pendingWave||this.status?.paused||this.pendingAnswer||this.pending)return;
+  if(this.overlay&&(this.overlay!=='quiz'||!t?.result?.ok||t.result.pick<0||t.practice||t.q.advanced))return;
+  if(g.waveEnabled===false){this.toast('本局未开启造浪');return}
+  if(!W.charged(g,p)){this.toast('答对蓄浪 · 摇晃对方屏幕，敌舰减速 40% 持续 4 秒');return}
+  if(W.wait(g,p)){this.toast('已存 1 次 · '+Math.ceil(W.wait(g,p))+' 秒后可用');return}
+  if(!this.cmd({kind:'wave'}))return;
+  this.note=null;this.down=null;
+  if(this.netPlay)this.pendingWave=this.net.seq;
+  else this.backup();
+  return true
  }
  move(i){
   if(this.sim.quick&&i===1-this.side){this.toast('争夺中间三座小岛就能赢');return}

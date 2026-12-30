@@ -83,7 +83,7 @@ test('quick actions fit landscape phone, tablet, desktop and safe area insets wi
   Object.assign(a,{scalex:s,safe:safe/s,top:top/s,bottom:bottom/s,extra:Math.min(162,extra/s)});
   for(let i=0;i<180;i++)M.step(a.sim);
   u.start(W,h/s,1,null,null);quickHud(a,{margin:a.safe+13});
-  assert.deepEqual(u.zones.map(z=>z.id).sort(),['boost','challenge','help','pause','ship0','ship1','ship2']);
+  assert.deepEqual(u.zones.map(z=>z.id).sort(),['boost','challenge','help','pause','ship0','ship1','ship2','wave']);
   for(const z of u.zones){
    assert(z.x>=a.safe&&z.x+z.w<=W-a.safe&&z.y>=a.top&&z.y+z.h<=u.h-a.bottom,z.id);
    if(z.id!=='help'&&z.id!=='pause')assert(z.h*s>=40,z.id+' touch height');

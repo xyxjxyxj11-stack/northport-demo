@@ -1,10 +1,11 @@
 'use strict';
-// Four mono one-shots. Mix the layers into one reusable buffer per cue so
+// Mono one-shots. Mix the layers into one reusable buffer per cue so
 // individual chain links, droplets and hull knocks never cost extra voices.
-const RATE=22050,TAU=2*Math.PI;
-const length={anchor:.79,wake:.68,gust:.56,impact:.43};
+const RATE=22050,TAU=2*Math.PI,QUIET=.4;
+const length={anchor:.79,wake:.68,gust:.56,impact:.43,surge:.58,breaker:.66};
+const frames=name=>Math.round(RATE*length[name]);
 function render(context,name){
- const out=context.createBuffer(1,Math.round(RATE*length[name]),RATE),samples=out.getChannelData(0);
+ const out=context.createBuffer(1,frames(name),RATE),samples=out.getChannelData(0);
  let seed=42073;
  const rand=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
  function layer(start,duration,fn){
@@ -70,6 +71,27 @@ function render(context,name){
   wash(0,.132,.27,.002,.62,-.37);
   ring(.057,.134,.084,217);
   spray(.025,.405,.173)
+ }else if(name==='surge'){
+  // A rising sheet of water curls over and breaks into receding droplets.
+  wash(0,.49,.42,.184,.08,.39);
+  wash(.115,.39,.24,.096,.14,.41);
+  for(let i=0;i<34;i++){
+   const p=rand();
+   ring(p*.34,.076+rand()*.078,.049,153+730*p*p+rand()*139,765+rand()*850)
+  }
+  spray(.237,.343,.147)
+ }else if(name==='breaker'){
+  // A hollow slap against the hull, then a lower, slower backwash.
+  wash(0,.46,.32,.044,.209,-.15);
+  ring(.016,.36,.109,112,-98);
+  ring(.025,.183,.047,208,-136);
+  wash(.096,.47,.28,.047,.198,-.147);
+  ring(.127,.426,.081,86,-53);
+  spray(.136,.524,.118);
+  for(let i=0;i<30;i++){
+   const p=rand();
+   ring(.077+p*.398,.075+rand()*.1,.044*(1-p*.61),145+359*p+rand()*392,780+rand()*420)
+  }
  }
  return out
 }
@@ -80,6 +102,7 @@ const fallback={anchor:'sail',gust:'bell',impact:'bell'};
 function audioKit(open,make,hidden){
  const clips={},voices=new Map();
  let ctx,unavailable=false,buffers={},last={},unlocked=false,enabled=false,held=false,tail;
+ let waveGain,quiet=false;
  const active=()=>enabled&&unlocked&&!held&&!hidden();
  const play=a=>{try{a.play()?.catch(()=>{})}catch(_){}};
  const clip=name=>clips[name]||(clips[name]=make(name));
@@ -94,6 +117,7 @@ function audioKit(open,make,hidden){
  }
  function clearSea(){
   for(const name of voices.keys())stop(name);
+  if(waveGain){try{waveGain.disconnect()}catch(_){}waveGain=null}
   buffers={};last={};
   if(ctx){try{ctx.close()?.catch(()=>{})}catch(_){}ctx=null}
  }
@@ -111,6 +135,31 @@ function audioKit(open,make,hidden){
    if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume()?.catch(()=>{})
   }catch(_){clearSea();unavailable=true}
  }
+ function waveOutput(){
+  if(!waveGain&&ctx.createGain)try{
+   const gain=ctx.createGain();
+   gain.gain.value=quiet?QUIET:1;gain.connect(ctx.destination);waveGain=gain
+  }catch(_){}
+  return waveGain||ctx.destination
+ }
+ function bufferFor(name,wave){
+  if(buffers[name])return buffers[name];
+  // Keep the original 220 KiB PCM budget. Drop only idle buffers, oldest first.
+  const keys=Object.keys(buffers).sort((a,b)=>last[a]-last[b]);
+  let count=frames(name);
+  for(const k of keys)count+=frames(k);
+  for(const k of keys){
+   if(count*4<=220*1024)break;
+   if(!voices.has(k)){delete buffers[k];count-=frames(k)}
+  }
+  const buffer=render(ctx,name);
+  // Some WeChat hosts expose buffers but no gain node. Keep water quiet there.
+  if(wave&&!waveGain){
+   const data=buffer.getChannelData(0);
+   for(let i=0;i<data.length;i++)data[i]*=QUIET
+  }
+  return buffers[name]=buffer
+ }
  function effect(name){
   if(!ctx)prepare();
   if(!unavailable&&(!ctx||ctx.state&&ctx.state!=='running'))return;
@@ -120,15 +169,18 @@ function audioKit(open,make,hidden){
   if(unavailable)return fallback[name];
   // A missed ended callback on an older host must not consume a voice forever.
   for(const k of voices.keys())if(k===name||now-last[k]>=length[k])stop(k);
+  const wave=name==='breaker'||name==='surge';
+  if(wave)stop(name==='breaker'?'surge':'breaker');
   if(voices.size>=3){
-   if(!voices.has('wake'))return;
-   stop('wake')
+   if(voices.has('wake'))stop('wake');
+   else if(wave&&voices.has('gust'))stop('gust');
+   else return
   }
   try{
-   const buffer=buffers[name]||(buffers[name]=render(ctx,name));
+   const output=wave?waveOutput():ctx.destination,buffer=bufferFor(name,wave);
    const s=ctx.createBufferSource();s.buffer=buffer;
    voices.set(name,s);s.onended=()=>end(name,s);
-   s.connect(ctx.destination);s.start(0)
+   s.connect(output);s.start(0)
   }catch(_){clearSea();unavailable=true;return fallback[name]}
  }
  return {
@@ -139,6 +191,18 @@ function audioKit(open,make,hidden){
   },
   sound(yes){enabled=yes;update()},
   holdSound(yes){held=yes;update()},
+  quietWaves(yes){
+   if(quiet===yes)return;
+   quiet=yes;
+   if(!waveGain)return;
+   const gain=waveGain.gain,level=quiet?QUIET:1;
+   try{
+    if(gain.setTargetAtTime)gain.setTargetAtTime(level,ctx.currentTime,.009);
+    else gain.value=level
+   }catch(_){
+    try{gain.value=level}catch(_){stop('surge');stop('breaker')}
+   }
+  },
   clearSea,
   sfx(name){
    if(!active())return;
@@ -162,13 +226,33 @@ function syncAudio(a,fresh=false){
  const g=a.sim,battle=a.view==='battle'&&g&&!g.end;
  const held=!!(a.hidden||battle&&(a.paused()||a.overlay==='pause'||a.overlay==='quit'||a.overlay==='help'));
  if(a.audioHeld!==held){a.audioHeld=held;a.kit.holdSound?.(held)}
- // A network seat can be restored before its first authoritative frame.
- if(battle&&a.netPlay&&(a.offline||a.hidden))a.waitSeaFrame=true;
- if(!battle||held||!a.pref.sound||a.netPlay&&a.waitSeaFrame){
+ if(!battle){
   if(a.seaSound){a.seaSound=null;if(!held)a.kit.clearSea?.()}
   return
  }
- const side=a.side,until=g.players[side].boostUntil;
+ const side=a.side,mine=g.players[side],other=g.players[1-side];
+ let prev=a.seaSound;
+ const sameRound=prev&&prev.side===side&&prev.round===a.roundId;
+ if(!sameRound||fresh){
+  if(prev&&!prev.silent&&!held)a.kit.clearSea?.();
+  // A reconnect may first deliver a pre-cast frame of the same round.
+  if(!sameRound||!a.netPlay)prev=a.seaSound={side,round:a.roundId};
+  prev.silent=true
+ }
+ // A network seat can be restored before its first authoritative frame.
+ if(a.netPlay&&(a.offline||a.hidden))a.waitSeaFrame=true;
+ const silent=held||!a.pref.sound||a.netPlay&&a.waitSeaFrame;
+ if(silent&&!prev.silent){
+  prev.silent=true;if(!held)a.kit.clearSea?.()
+ }
+ // Each counter belongs to the struck side. Never let an old frame rewind
+ // either counter, even if several accepted commands share a simulation tick.
+ const hits=mine.waveId||0,sent=other.waveId||0,until=mine.boostUntil;
+ if(g.tick<prev.tick||g.serial<prev.serial||hits<prev.hits||sent<prev.sent)return;
+ const hit=hits>prev.hits&&mine.waveUntil>g.t,cast=sent>prev.sent&&other.waveUntil>g.t;
+ prev.tick=g.tick;prev.serial=g.serial;prev.hits=hits;prev.sent=sent;
+ if(silent)return;
+ a.kit.quietWaves?.(a.overlay==='quiz');
  let docked=0,moving=0,contest=0;
  for(const s of g.ships){
   if(s.p!==side||s.back)continue;
@@ -179,16 +263,17 @@ function syncAudio(a,fresh=false){
   const f=g.ports[i].force;
   if(f[0]>0&&f[1]>0)contest|=1<<i
  }
- const prev=a.seaSound;
- if(!prev||fresh){
-  a.seaSound={docked,moving,contest,until,next:a.time+1.9};return
+ if(prev.silent){
+  Object.assign(prev,{silent:false,docked,moving,contest,until,next:a.time+1.9});return
  }
  const launch=moving&prev.docked,boost=until>prev.until&&until>g.t,clash=contest&~prev.contest;
+ // Opposing casts may arrive in one server snapshot. Give the hit priority.
+ if(g.waveEnabled!==false&&(hit||cast))a.kit.sfx(hit?'breaker':'surge');
  if(launch)a.kit.sfx('anchor');
  if(boost)a.kit.sfx('gust');
  if(clash)a.kit.sfx('impact');
  // Use wall time so an 8x battle and four sailing ships still share one wake.
- if(!moving||!prev.moving||launch||boost||clash||a.overlay)prev.next=a.time+1.9;
+ if(!moving||!prev.moving||launch||boost||clash||hit||cast||a.overlay)prev.next=a.time+1.9;
  else if(a.time>=prev.next){
   a.kit.sfx('wake');prev.next=a.time+3.1+(g.tick%7)*.17
  }

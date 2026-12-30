@@ -23,13 +23,14 @@ function port(scene,i,x,z,s,owner=-1,hero=false,body=null){
  if(i===3)scene.put('orrery',orrery,model(x,1.384*s,z,s,t*.64));
  if(i>=2&&owner>=0)scene.put('claim'+owner,()=>claim(owner),model(x+.505*s,.195*s,z+.268*s,s,-.28));
 }
-function craft(scene,p,k,x,z,s,rotation,moving,hero=false,seed=0){
- const t=scene.time+seed,k2=k===2||k===3?k-2:k;
+function craft(scene,p,k,x,z,s,rotation,moving,hero=false,seed=0,wave=null){
+ const t=(scene.hullTime??scene.time)+seed,k2=k===2||k===3?k-2:k;
  const angle=Math.sin(t*1.3)*.039;
  // The harbor fly-by has no simulation. Match wakes use the ship's live speed.
  if(moving&&scene.hero){const base=model(x,0,z,s,rotation);scene.put('wake',wake,base,true,true);spray(scene,base,hero)}
  scene.put('ship'+p+'/'+k2+(hero?'hero':''),()=>vessel(p,k2,hero),
-  model(x,(.017+.028*Math.sin(t*2.05))*s,z,s,rotation,angle*1.5,Math.sin(t*1.83)*.034))
+  model(x,(.017+.028*Math.sin(t*2.05)+(wave?.lift||0))*s,z,s,rotation,
+   angle*1.5+(wave?.roll||0),Math.sin(t*1.83)*.034+(wave?.pitch||0)))
 }
 function gulls(scene,hero=false){
  const t=scene.time;

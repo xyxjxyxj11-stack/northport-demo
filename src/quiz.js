@@ -1,8 +1,14 @@
 'use strict';
 const {C,clock}=require('./paint'),B=require('./bank'),M=require('./sim');
 const {forecast,submit,received}=require('./award');
+const Wave=require('./wave'),{waveButton,effect:waveEffect}=require('./wave-hud');
 function quiz(a){
  const u=a.ui,t=a.question,q=t.q,meta=B.UNITS[q.unit],r=t.result,live=!t.practice;
+ // Only a confirmed answer in the active match can spend the stored wave.
+ // Drills and the round log may carry a real, previously correct answer.
+ const battle=live&&!q.advanced&&a.view==='battle'&&!a.sim.end&&a.sim.waveEnabled!==false&&!a.offline&&!a.pending&&!a.status?.paused;
+ const stored=battle&&Wave.charged(a.sim,a.side);
+ const showWave=stored&&r?.ok&&r.pick>=0&&!a.pendingAnswer&&!a.pendingWave;
  const width=u.w-2*a.safe;
  const small=a.scalex<.8,big=small?1.14:1;
  const h=Math.min(581,u.h-28-a.top-a.bottom),compact=h<525;
@@ -34,15 +40,19 @@ function quiz(a){
   u.hit('fold',0,0,x,u.h,()=>a.close(),'收起题卡');
   u.round(lx,bot-75,span,75,10,'rgba(6,28,46,.91)','#9abaaf');
   const time=clock((a.sim.quick?M.QUICK_TIME:a.sim.t>=M.NORMAL?M.END:M.NORMAL)-a.sim.t);
-  u.text('战局继续中  ·  '+time,mid,bot-53,18*big,C.aqua,'center',true,span-8);
-  u.text('点海图收起，保留原题',mid,bot-23,16.5*big,C.text,'center',false,span-8)
+  const hit=battle?Math.ceil(Wave.left(a.sim,a.side)):0;
+  const status=hit?'我方减速 '+hit+' 秒':battle&&!r?'点海图收起':'战局继续中';
+  const hint=showWave?'已存 1 次，可回海图造浪':battle&&!r?'造浪  ·  '+waveEffect:r?'点海图返回战局':'点海图收起，保留原题';
+  u.text(status+'  ·  '+time,mid,bot-53,18*big,hit?'#ffb091':C.aqua,'center',true,span-8);
+  u.text(hint,mid,bot-23,16.5*big,C.text,'center',false,span-12)
  }
  // Keep both actions to the left of the WeChat capsule on short displays.
- const inset=y+15<a.top+74?(a.extra||0):0;
+ const inset=y+15<a.top+74?(a.extra||0):0,translateW=inside-inset<500?96:132;
+ const titleW=inside-inset-translateW-133;
  u.panel(x,y,w,h);if(!u.model('subject'+meta.subject,l+18,y+40,48))u.icon(8,l+18,y+40,46);
- u.text(meta.name+'  '+meta.code+'   ·   '+q.topic,l+49,y+28,19*big,C.gold,'left',true,inside-273-inset);
- u.text(q.advanced?'战后进阶   /   IAL':live?'学科挑战   ·   第 '+(t.slot+1)+' 题':'短题练习   /   IAL',l+49,y+54,15.5*big,C.soft,'left',false);
- u.button('translate',t.translation?'收起翻译':'中文翻译',right-inset-202,y+15,132,50,()=>{t.translation=!t.translation},{size:17*big,on:t.translation});
+ u.text(meta.name+'  '+meta.code+'   ·   '+q.topic,l+49,y+28,19*big,C.gold,'left',true,titleW);
+ u.text(q.advanced?'战后进阶   /   IAL':live?'学科挑战   ·   第 '+(t.slot+1)+' 题':'短题练习   /   IAL',l+49,y+54,15.5*big,C.soft,'left',false,titleW);
+ u.button('translate',t.translation?'收起翻译':'中文翻译',right-inset-70-translateW,y+15,translateW,50,()=>{t.translation=!t.translation},{size:17*big,on:t.translation});
  u.roundBtn('close',live?'drop':'x',right-inset-17,y+40,24,()=>a.close(),live?'收起题卡':'关闭题卡');
  u.rule(l,y+77,inside,'#a7976b');
  // Lay out the longest stem in either language using the actual font of the device.
@@ -82,21 +92,29 @@ function quiz(a){
  if(r){
   const c=r.ok?C.mint:r.pick<0?C.gold:'#ffb091';
   const heading=r.pick<0?'已跳过':r.ok?'回答正确':'再想一想';
-  u.text(heading+'   ·   正确选项 '+('ABCD'[q.correct])+(reward?'   ·   '+reward:''),l,bot-105-(small?8:0),17.5*big,c,'left',true,inside);
+  // Use the space between the existing actions without shortening the stem.
+  const actionH=(showWave?60:45)*big,actionY=bot-actionH+(showWave?7:0);
+  const lift=(small?8:0)+(showWave?12:0);
+  u.text(heading+'   ·   正确选项 '+('ABCD'[q.correct])+(reward?'   ·   '+reward:''),l,bot-105-lift,17.5*big,c,'left',true,inside);
   let sz=16.7*big;
   while(u.split(q.why,inside,sz).length>2&&sz>14)sz-=.4;
   const why=u.split(q.why,inside,sz);
   sz=Math.min(sz,47/why.length);
-  why.forEach((line,i)=>u.text(line,l,bot-87-(small?8:0)+(i+.5)*Math.min(21,42/why.length),sz,C.text,'left',false,inside));
+  why.forEach((line,i)=>u.text(line,l,bot-87-lift+(i+.5)*Math.min(21,42/why.length),sz,C.text,'left',false,inside));
   const next=live,more=t.practice&&!t.back,wait=live?Math.ceil(a.sim.players[a.side].quizWait||0):0;
-  if(next||more)u.button('back',live?'返回战局':'结束练习',l,bot-45*big,152,45*big,()=>a.close(),{size:17*big});
-  u.button('next',wait?'下一题 · '+wait+' 秒':next||more?'下一题':t.back?'返回列表':live?'返回战局':'完成',right-182,bot-45*big,182,45*big,()=>{
+  if(next||more)u.button('back',live?'返回战局':'结束练习',l,actionY,152,actionH,()=>a.close(),{size:17*big});
+  if(showWave){
+   const waveWidth=Math.min(266,inside-360);
+   waveButton(a,l+(inside-waveWidth-30)/2,actionY,waveWidth,actionH,true)
+  }
+  u.button('next',wait?'下一题 · '+wait+' 秒':next||more?'下一题':t.back?'返回列表':live?'返回战局':'完成',right-182,actionY,182,actionH,()=>{
    if(wait)return;
    if(next)a.ask();else if(more)a.drill(q.advanced,null,'',t.scope);else a.close()
   },{gold:!wait,muted:!!wait,arrow:!wait&&(next||more),size:18*big})
  }else{
   if(live&&!a.pendingAnswer){
-   u.text('现在答对    '+forecast(a.sim,a.side).label,l,bot-38,17*big,C.gold,'left',true,inside-175);
+   const wave=battle?(stored?'   ·   造浪已满 1/1':'   ·   可手动造浪'):'';
+   u.text('现在答对    '+forecast(a.sim,a.side).label+wave,l,bot-38,17*big,C.gold,'left',true,inside-175);
    u.text('连对有加成，答错冷却 5 秒',l,bot-13,15.5*big,C.soft,'left',false,inside-175)
   }else u.text(a.pendingAnswer?'等待服务器判定…':'自由练习，作答后查看中文解析。',l,bot-20,16*big,C.soft,'left',false,inside-175);
   u.button('skip',live?'跳过本题':t.back?'返回列表':'换一题',right-143,bot-45*big,143,45*big,()=>{

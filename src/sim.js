@@ -1,4 +1,5 @@
 'use strict';
+const Wave=require('./wave');
 // All time on this map is effective match time. A host advances the simulation
 // in fixed 200ms steps, whether it is a phone with a bot or a room server.
 const STEP=.2, NORMAL=900, EXTRA=180, END=NORMAL+EXTRA;
@@ -41,6 +42,7 @@ function rnd(g){g.rng=(Math.imul(g.rng,1664525)+1013904223)>>>0;return g.rng/429
 function team(side){
  return {gold:260,wood:135,b:[0,0,0,0,0,0],build:null,tech:0,res:null,delivered:0,trade:0,
   market:5+side,hold:0,siege:0,bestSiege:0,launch:0,boostUntil:0,boostReady:0,
+  waveCharge:0,waveReady:0,waveUntil:0,waveId:0,
   challenges:0,correct:0,streak:0,quizWait:0,flotsam:0,moves:0,captures:0,retreats:0,totalGold:0,totalWood:0,
   spent:0,deliveryValue:0,income:[1.12,.6],block:false};
 }
@@ -87,13 +89,28 @@ function canStudy(g,p){
  if(a.gold<z.gold||a.wood<z.wood)return '资源不足';
  return '';
 }
+function fireWave(g,p,counter=false){
+ const a=g.players[p],target=g.players[1-p];
+ if(g.waveEnabled===false)return '本房间未开启造浪';
+ if(!counter&&!Wave.charged(g,p))return '答对一道题可获得造浪';
+ if(Wave.wait(g,p))return '造浪冷却中';
+ if(Wave.left(g,1-p))return '对方仍在浪中';
+ a.waveCharge=0;a.waveReady=g.t+Wave.COOLDOWN;
+ target.waveUntil=g.t+Wave.DURATION;target.waveId=(target.waveId||0)+1;
+ if(counter)g.brain.waveAt=0;
+ else if(p===0&&g.ai>0&&!g.brain.waveAt)g.brain.waveAt=g.t+6;
+ const slow=Math.round((1-Wave.FACTOR)*100);
+ event(g,'wave',p,NAMES[p]+(counter?'反击造浪':'造浪')+' · 对方航速 −'+slow+'% '+Wave.DURATION+' 秒');
+ return ''
+}
 // Actions return errors instead of mutating the state on illegal commands.
 function issue(g,p,m){
  if(g.end)return '对局已结束';
  if(!valid(p,2)||!m||typeof m!=='object')return '无效指令';
  const a=g.players[p];
- if(g.quick&&!['move','boost','surrender'].includes(m.kind))return '快局由港口自动建设';
+ if(g.quick&&!['move','boost','wave','surrender'].includes(m.kind))return '快局由港口自动建设';
  switch(m.kind){
+  case 'wave':return fireWave(g,p);
   case 'move':{
    if(g.quick&&m.to===1-p)return '快局只争夺中间三座岛';
    if(!valid(m.to,nodes(g).length)||!(m.k===-1||valid(m.k,4)))return '请指定舰队和海岛';
@@ -148,16 +165,18 @@ function repair(g,s,dt){
 }
 // Only an authoritative question check calls this, never a network command.
 function challenge(g,p,slot,ok,skip=false){
+ if(!valid(p,2)||(g.ai>=0&&p===1))return null;
  const a=g.players[p];
  if(g.end||slot!==a.challenges||a.quizWait>0)return null;
  a.challenges++;
- if(!ok){
+ if(skip||!ok){
   a.streak=0;
   if(!skip)a.quizWait=5;
   return {reward:skip?'':'答题冷却 5 秒',slot}
  }
  const {name,ship,work,seconds,coins}=bonus(g,p);
  a.correct++;a.streak=(a.streak||0)+1;
+ if(g.waveEnabled!==false)a.waveCharge=1;
  if(ship)repair(g,ship,seconds);
  else if(work)work.left-=seconds;
  else if(coins)a.gold+=coins;
@@ -199,7 +218,10 @@ function navigate(g,dt){
   if(s.back>0){repair(g,s,dt);continue}
   if(s.at<0){
    const v=nodes(g)[s.dest],d=dist(s,v);
-   const step=dt*(g.quick?.043:s.k%2===0?.029:.023)*(a.tech>=1?1.15:1)*(!g.quick&&g.ports[2].owner===s.p?1.18:1)*(g.t<a.boostUntil?1.7:1);
+   // g.t is the END of this interval. Include the interval ending at
+   // waveUntil so a four-second wave slows exactly twenty movements.
+   const wave=g.t<=a.waveUntil?Wave.FACTOR:1;
+   const step=dt*(g.quick?.043:s.k%2===0?.029:.023)*(a.tech>=1?1.15:1)*(!g.quick&&g.ports[2].owner===s.p?1.18:1)*(g.t<a.boostUntil?1.7:1)*wave;
    if(d<=step){s.at=s.dest;s.x=v.x;s.y=v.y}
    else{s.x+=(v.x-s.x)*step/d;s.y+=(v.y-s.y)*step/d}
   }
@@ -338,11 +360,7 @@ function quickStep(g){
  }
  judge(g)
 }
-function step(g,rate=1){
- if(g.end)return;
- g.t=++g.tick/5;
- for(const a of g.players)if(a.quizWait>0)a.quizWait=Math.max(0,Math.round((a.quizWait-STEP/rate)*1000)/1000);
- if(g.quick){quickStep(g);return}
+function classicStep(g){
  if(g.ai>=0&&g.t>=g.brain.next)aiAct(g);
  navigate(g,STEP);
  for(let i=0;i<7;i++)resolvePort(g,i,STEP);
@@ -357,5 +375,15 @@ function step(g,rate=1){
  if(g.t===720)event(g,'phase',-1,'末批商船获准交货');
  if(g.t===900)event(g,'phase',-1,'进入 3 分钟加时，仍可直接取胜');
  judge(g)
+}
+function step(g,rate=1){
+ if(g.end||rate<=0)return;
+ g.t=++g.tick/5;
+ for(const a of g.players)if(a.quizWait>0)a.quizWait=Math.max(0,Math.round((a.quizWait-STEP/rate)*1000)/1000);
+ if(g.quick)quickStep(g);else classicStep(g);
+ // One pending reply at most. Cast between ticks, like a human, without
+ // rolling the bot RNG or fabricating a successful quiz answer.
+ if(!g.end&&g.ai>0&&g.brain.waveAt&&g.t>=g.brain.waveAt&&!Wave.wait(g,1)&&
+    g.ships.some(s=>s.p===0&&s.at===-1&&!s.back))fireWave(g,1,true);
 }
 module.exports={QUICK_TIME,QUICK_GOAL,QUICK_PORTS,nodes,STEP,NORMAL,END,EXTRA,VERSION,PORTS,NAMES,FLEET,ROUTES,METHODS,BUILDS,TECH,clamp,dist,create,issue,bonus,challenge,step,score,weighted,measures,judge,finish,canBuild,price,canStudy,aiAct,count,closest,mines,docked};

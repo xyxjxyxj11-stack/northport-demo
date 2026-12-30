@@ -1,9 +1,12 @@
-# 北港纪元 3D · 3.2.0
+# 北港纪元 3D · 3.3.0
 
-[历代试玩](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [上一版 v3.1.0](https://xyxjxyxj11-stack.github.io/northport-demo/versions/v3.1.0/) · [部署与联机](DEPLOY.md)
+[历代试玩](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [上一版 v3.2.0](https://xyxjxyxj11-stack.github.io/northport-demo/versions/v3.2.0/) · [部署与联机](DEPLOY.md)
 
+- 快局和经典局均可「造浪」。在对局里答对题，照常获得奖励，还能存 1 次造浪。点「立即造浪」或等对方冲岛再点底栏「造浪」，电脑也可按 W。
+- 中招后全屏晃动，包括舰船、岛屿、指令和题卡。按住时选项可能移动，松手以指尖下实际命中的目标为准，误答照常结算。敌舰在 4 个对局秒内减速 40%，中途出航也生效。两人可以同时出招，冷却各 14 个对局秒，期间答对仍可储存。练习和战后回顾不蓄浪。
+- 「标准」和「挑战」人机会在你先发浪至少 6 个对局秒后，趁你有船在航时反击。「轻松」人机不反击。在菜单关闭「画面晃动」或在系统中开启减弱动态效果，减速、计时与胜负规则不变。
 - 从驻点出发时听锚链与破水声，点船跟随看激流。开「顺风」时水花、尾浪和风声一起增强。海上改道不会重新起锚。
-- 两边的船都到岛上才触发短震和交战音。岛名和点选位置保持固定。开启系统的减少动态效果后，岛体保持静止。
+- 两边的船都到岛上才触发局部短震和交战音。局部短震时岛名和点选位置保持固定。开启系统的减少动态效果后，岛体保持静止。
 - 快局顶部能看出双方的累计进度。底部显示下一支要派的船，答题奖励跟着实际整备、造船或研究进度变化。
 
 部署时使用 source 分支的 runtime 目录。更改源码后，运行 `pnpm install --frozen-lockfile`、`pnpm run runtime` 更新联机运行包。仓库的 3.0 下载包保留作历史版本。
@@ -12,7 +15,7 @@
 
 手机、平板和电脑可玩的 Edexcel IAL 夺岛小游戏。网页打开就能和人机对战，点「分享试玩」可转发链接或出示二维码。分享只会打开首页，存档和学习记录留在各自浏览器里。
 
-离线单机直接打开构建后生成的 `北港纪元.html`。同一台电脑的两个窗口或同一 Wi-Fi 下的两台设备也能联机。
+离线单机直接打开构建后生成的 `北港纪元.html`。好友对战需要启动联机运行包，支持同一台电脑的两个窗口或同一 Wi-Fi 下的两台设备。
 
 ## 动态 3D 视角
 
@@ -61,6 +64,7 @@
 
 - 安装 Node.js 20+ 后运行 `pnpm install --frozen-lockfile`。执行 `pnpm build` 生成微信包和单文件 HTML。执行 `pnpm start` 运行本机联机服务。Windows 使用 `pnpm run package` 生成两个独立压缩包。
 - 运行 `node --test tests/*.test.js` 进行离线测试。附加浏览器回归脚本 `pnpm run test:browser` 与实速试玩 `pnpm run test:play` 需要 Chrome、Playwright 和 sharp。可通过 CHROME_PATH 指定浏览器路径。
+- 执行 `node tools/wave-check.cjs` 在构建的 HTML 里验证造浪、全屏移动、误答与恢复。测试用指尖停在 A、C 两行交界处的同一坐标，按下后等待 200 毫秒才松开。另有平面海图和减弱动态效果对照。
 - 执行 `pnpm run pages` 后运行 `pnpm run test:3d`，可检查日夜切换、六科模型动画、跟船、触屏旋转、缩放、指挥、存档与 WebGL 不可用时的兼容模式。复测旧存档时，运行 `node tools/scene-check.cjs build/pages/index.html qa/pages-2-0/index.html`，第二个文件是更新前备份的 2.0 页面。
 - 微信好友模式使用 [wx.connectSocket](https://developers.weixin.qq.com/minigame/dev/api/network/websocket/wx.connectSocket.html) 和 [wx.shareAppMessage](https://developers.weixin.qq.com/minigame/dev/api/share/wx.shareAppMessage.html)。接入时，将房间服务置于支持 HTTPS 和 WSS 的反向代理后面，配置小游戏域名，在 `src/wx-env.js` 设置公开的 HTTPS 服务根地址 SERVER，重新构建。演示服务是单进程内存房间，重启会清空未完成的联机房间。
 - 跨设备学习记录仅在微信工程中启用。配好服务端环境变量 WECHAT_APP_ID、WECHAT_APP_SECRET、STUDY_PEPPER 和持久化目录 STUDY_PATH，客户端启用 CLOUD 后重新构建。STUDY_PEPPER 应由服务端随机产生并稳定保存，至少 24 个字符。服务端通过 [wx.login](https://developers.weixin.qq.com/minigame/dev/api/open-api/login/wx.login.html) 的凭证换取身份，按带密钥的摘要隔离账号，只保存最近 1,600 条作答和清除版本号。凭证、密钥、真实记录不进入安装包。

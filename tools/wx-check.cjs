@@ -2,7 +2,7 @@
 // A browser canvas compatibility harness. Only the platform bindings are
 // substituted. It executes the exact, self-contained game/game.js bundle.
 const {browser,root}=require('./browser.cjs'),sharp=require('sharp');
-const path=require('node:path'),assert=require('node:assert/strict');
+const path=require('node:path'),assert=require('node:assert/strict'),B=require('../src/bank');
 async function verify(b,W,H,safe,tag){
  const p=await b.newPage({viewport:{width:W,height:H},deviceScaleFactor:1});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
@@ -15,7 +15,17 @@ async function verify(b,W,H,safe,tag){
  await p.goto('https://local.test/');
  await p.evaluate(({W,H,safe})=>{
   const on={},cache={},sounds=[];
-  window.probe={on,cache,sounds,loaded:0};
+  window.probe={on,cache,sounds,loaded:0,labels:{}};
+  // Capture the actual screen-space positions of labels on the mini-game
+  // canvas. Exercise the WeChat touch callbacks, including its safe areas.
+  const ctx=document.querySelector('#screen').getContext('2d'),text=ctx.fillText;
+  ctx.fillText=function(label,x,y,...rest){
+   if(/^(A|B|C|D|立即造浪)$/.test(label)){
+    const pt=ctx.getTransform().transformPoint({x,y});
+    probe.labels[label]=[pt.x*W/this.canvas.width,pt.y*H/this.canvas.height]
+   }
+   return text.call(this,label,x,y,...rest)
+  };
   window.wx={
    createCanvas:()=>document.getElementById('screen'),
    createOffscreenCanvas:({width,height,type})=>{
@@ -45,12 +55,23 @@ async function verify(b,W,H,safe,tag){
  await tap(W*.5,H*.249);
  await p.evaluate(()=>{probe.on.hide();probe.on.show({query:{}})});
  const saved=await read();assert.equal(saved.sim.players[0].moves,1);
- await tap(W*.737,H*.917);
+ await tap(W*.81,H*.885);
  await snap('-question');
+ const byLabel=async label=>{
+  const pt=await p.evaluate(k=>probe.labels[k],label);
+  assert(pt,'Missing touch target '+label);await tap(...pt)
+ };
+ const pick=B.get(saved.ids[0]).correct;
+ await byLabel('ABCD'[pick]);await snap('-answer');
+ const solved=await read();assert.equal(solved.answers[0]?.pick,pick);
+ assert.equal(solved.sim.players[0].waveCharge,1);
+ await byLabel('立即造浪');await snap('-wave');
+ const fired=await read();assert.equal(fired.sim.players[0].waveCharge,0);
+ assert.equal(fired.sim.players[1].waveId,1);
  await p.evaluate(()=>{probe.on.size();probe.on.change({isConnected:true})});
  assert.equal((await p.evaluate(()=>probe.on.share().query)),'');
  assert((await p.evaluate(()=>probe.sounds)).some(x=>x.endsWith('sail.mp3')));
- assert.deepEqual(errors,[]);await p.close();console.log('WeChat canvas mock passed',W,H,'touch, autosave, resume and share');
+ assert.deepEqual(errors,[]);await p.close();console.log('WeChat canvas mock passed',W,H,'touch, autosave, resume, answer, cast and share');
 }
 (async()=>{const b=await browser();try{
  await verify(b,844,390,{left:44,right:800,top:0,bottom:369},'phone');

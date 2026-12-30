@@ -1,6 +1,7 @@
 'use strict';
 const {C,clock,sides}=require('./paint');
 const showcase=require('./showcase');
+const waveView=require('./wave-view');
 const menu=require('./menu'),{battle}=require('./battle');
 const harbor=require('./harbor'),quiz=require('./quiz'),M=require('./sim');
 function confirm(a,title,details,no,yes,run,danger=false,other){
@@ -18,7 +19,9 @@ function pause(a){
  u.button('continue','返回战局',bx,top+9,bw,59,()=>a.close(),{gold:true,sym:'play',size:20});
  if(!net)u.button('save','保存并返回首页',bx,top+82,bw,53,()=>{if(a.backup())a.home();else a.toast('保存失败，请检查浏览器存储空间')},{size:20,sym:'anchor',on:true});
  else u.button('help','玩法指南',bx,top+82,bw,53,()=>a.pop('help'),{size:18,sym:'help'});
- u.button('sound',a.pref.sound?'音乐与音效 · 开':'音乐与音效 · 关',bx,top+148,bw,53,()=>a.toggleSound(),{size:18,sym:a.pref.sound?'audio':'quiet'});
+ const half=(bw-13)/2;
+ u.button('sound',a.pref.sound?'音乐与音效 · 开':'音乐与音效 · 关',bx,top+148,half,53,()=>a.toggleSound(),{size:17,sym:a.pref.sound?'audio':'quiet'});
+ u.button('motion',waveView.systemReduced()?'晃动 · 系统关闭':waveView.still(a)?'画面晃动 · 关':'画面晃动 · 开',bx+half+13,top+148,half,53,()=>a.toggleMotion(),{size:17});
  if(net&&a.sim.quick)u.text(summary,cx,top+241,17,C.aqua,'center',true,bw);else if(net)u.button('stats','查看双方进度',bx,top+214,bw,53,()=>a.pop('progress'),{sym:'flag',size:18});
  else u.button('help','玩法指南',bx,top+214,bw,53,()=>a.pop('help'),{size:18,sym:'help'});
  u.button('surrender','认输并结算',bx,top+284,bw,53,()=>a.pop('quit'),{danger:true,size:18})
@@ -37,8 +40,8 @@ const HELP=[
   [7,'科技','研究院自动开启首项，记得手动续研。完成 5 项后建星港，控制至少一座核心岛累计供能 90 秒。']
  ]],
  ['学科与好友约战','开局前自由选择科目和单元。对手可选择不同内容。',[
-  [8,'随时挑战','题量不限，答题时战局继续。收起题卡可以先调度舰队，再点「答题」回到原题。'],
-  [5,'适度奖励','优先加速整备、建造和科研，再获顺风或金币。连对三题加成封顶，答错冷却 5 秒。'],
+  [8,'随时挑战','答题时战局继续。答对可加快整备、建设或研究，连对有加成。答错冷却 5 秒。'],
+  [5,'造浪干扰','答对还可存 1 次造浪。施放后对方全屏晃动，舰队减速 40%，持续 4 秒。冷却 14 秒。'],
   [11,'战后再练','点「战后练习」练习相关单元。在「学习日志」可查看各单元进度，重做错题并阅读中文解析。'],
   [10,'与好友对战','好友各自准备后实时开局。每人首次掉线最多保护 30 秒，超时后战局继续，原有指令保留。']
  ]]
@@ -51,7 +54,7 @@ function friends(a){
 }
 function shortHelp(a){
  const u=a.ui,{x,y,w,top,cx,bottom}=u.frame('三分钟争岛',a.renderer&&!a.disable3d?'拖动旋转，双指缩放。点帆船跟随，点罗盘复位。':'港口自动造船和升级。',696,464,()=>a.close());
- const rows=[[10,'点岛派船','点岛自动派队。想改道，先选下方船队再点岛。点己方主港可返航。'],[2,'占住两岛','占 2 岛开始累计，少于 2 岛暂停。先满 '+M.QUICK_GOAL+' 秒获胜，超时比累计时长。'],[8,'答题加速','答对优先加速整备、造船或科研，空闲时获顺风。连对有加成，答错冷却 5 秒。']];
+ const rows=[[10,'点岛派船','点岛自动派队。想改道，先选下方船队再点岛。点己方主港可返航。'],[2,'占住两岛','占 2 岛开始累计，少于 2 岛暂停。先满 '+M.QUICK_GOAL+' 秒获胜，超时比累计时长。'],[8,'答题造浪','答对加速并存 1 次造浪。让对方全屏晃动、舰队减速 40%，持续 4 秒。冷却 14 秒。']];
  for(let i=0;i<rows.length;i++){
   const [icon,title,body]=rows[i],cy=top+39+i*87;
   u.round(x+28,cy-39,w-56,78,9,'#0b263d');

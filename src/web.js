@@ -9,7 +9,7 @@ if(preview){preview.image=new Image();preview.image.src=preview.qr}
 let offsetY=0;
 const params=new URLSearchParams(location.search);
 const guest=params.get('guest')==='1';
-let reset=null,game=null,latest=null;
+let reset=null,game=null,latest=null,wasShaking=false;
 const src=n=>images[n]||'assets/'+n;
 const audio=audioKit(()=>{
  const Context=window.AudioContext||window.webkitAudioContext;
@@ -57,7 +57,9 @@ const kit={canvas,wx:false,preview,
  showLayout(zones,view){
   const box=document.getElementById('nav');let key=view+'|'+game.layout.w+'x'+game.layout.h+'+'+offsetY+'|'+zones.map(z=>z.id+z.label).join('|');
   const update=key===latest;
-  if(update&&!(game.cam&&view==='battle/'))return;
+  const shaking=!!game.waveTransform;
+  if(update&&!shaking&&!wasShaking&&!(game.cam&&view==='battle/'))return;
+  wasShaking=shaking;
   latest=key;if(!update)box.replaceChildren();
   let j=0;
   for(const z of zones){

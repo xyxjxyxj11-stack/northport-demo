@@ -1,9 +1,10 @@
 'use strict';
 const crypto=require('node:crypto');
 const M=require('../src/sim'),B=require('../src/bank');
+const {MATCH_VERSION}=require('../src/net');
 const PROTECT=30000;
 const makeKey=()=>crypto.randomBytes(24).toString('hex');
-const allowed=new Set(['move','build','research','boost','route','surrender']);
+const allowed=new Set(['move','build','research','boost','route','surrender','wave']);
 function seat(units){
  return {key:makeKey(),c:null,units:B.clean(units),ready:false,seq:0,ids:[],answers:[],spent:false,protect:0,missing:0};
 }
@@ -14,7 +15,11 @@ function netInfo(r,now){
  return {paused:remain>0,remaining:Math.ceil(remain/1000),online:r.seats.map(s=>!!s?.c),spent:r.seats.map(s=>!!s?.spent)}
 }
 function notify(c,m){if(c&&!c.gone)c.send(m)}
-function reject(c,msg,fatal=false){notify(c,{type:'denied',msg,fatal})}
+function reject(c,msg,fatal=false,seq){
+ const reply={type:'denied',msg,fatal};
+ if(Number.isSafeInteger(seq))reply.seq=seq;
+ notify(c,reply)
+}
 function matches(key,v){return typeof v==='string'&&/^[a-f0-9]{48}$/.test(v)&&crypto.timingSafeEqual(Buffer.from(key),Buffer.from(v))}
 class Arena{
  constructor({now=Date.now,maxRooms=80}={}){this.rooms=new Map();this.now=now;this.maxRooms=maxRooms}
@@ -37,7 +42,7 @@ class Arena{
   r.sent=now;r.lastTick=r.game.tick;r.wasPaused=net.paused
  }
  connect(c,m,now){
-  if(m.v!==M.VERSION||m.bank!==B.REV)return reject(c,'版本不一致，请刷新后重新加入',true);
+  if((m.v!==MATCH_VERSION&&m.v!==M.VERSION)||m.bank!==B.REV)return reject(c,'版本不一致，请刷新后重新加入',true);
   if(c.r)return reject(c,'已进入房间');
   let r,p;
   if(m.action==='host'){
@@ -45,11 +50,12 @@ class Arena{
    if(this.rooms.size>=this.maxRooms)return reject(c,'房间暂满，请稍后再试',true);
    let room;
    do{room=String(crypto.randomInt(100000,1000000))}while(this.rooms.has(room));
-   r={room,quick:m.quick===true,id:'r'+crypto.randomBytes(12).toString('hex'),seats:[seat(m.units),null],game:null,
+   r={room,v:m.v,quick:m.quick===true,id:'r'+crypto.randomBytes(12).toString('hex'),seats:[seat(m.units),null],game:null,
     created:now,last:now,sent:0,carry:0,lastTick:-1,ended:0,wasPaused:false};
    this.rooms.set(room,r);p=0
   }else{
    if(typeof m.room!=='string'||!/^\d{6}$/.test(m.room)||(r=this.rooms.get(m.room))==null)return reject(c,'房间不存在或已结束',true);
+   if(m.v!==r.v)return reject(c,'房间版本不一致，请双方刷新后重新建房',true);
    this.advance(r,now);
    if(m.action==='resume'){
     p=r.seats.findIndex(s=>s&&matches(s.key,m.key));
@@ -72,7 +78,7 @@ class Arena{
   if(c.gone||!m||typeof m!=='object'||Array.isArray(m))return;
   const now=this.now();
   if(now-c.since>=1000){c.count=0;c.since=now}
-  if(++c.count>60){reject(c,'发送过快，请稍后重试');return}
+  if(++c.count>60)return reject(c,'发送过快，请稍后重试',false,m.seq);
   if(m.type==='ping'){notify(c,{type:'pong'});return}
   if(m.type==='hello'){this.connect(c,m,now);return}
   const r=c.r,p=c.p;
@@ -84,6 +90,7 @@ class Arena{
    s.units=m.units.slice();s.ready=m.ready;
    if(r.seats.every(x=>x?.c&&x.ready)){
     r.game=M.create(crypto.randomInt(0x100000000),-1,r.quick);
+    if(r.v===M.VERSION)r.game.waveEnabled=false;
     for(let v of r.seats)v.ids=B.queue(v.units,crypto.randomInt(0x100000000));
     r.last=now;this.frame(r,now)
    }else this.lobby(r);
@@ -92,23 +99,27 @@ class Arena{
   if(m.type!=='cmd'||!r.game)return;
   this.advance(r,now);
   if(!Number.isSafeInteger(m.seq)||m.seq<=s.seq)return;
-  if(m.seq>s.seq+200)return reject(c,'指令序号无效');
+  const deny=msg=>reject(c,msg,false,m.seq);
+  if(m.seq>s.seq+200)return deny('指令序号无效');
   s.seq=m.seq;const cmd=m.cmd;
   if(r.game.end){this.frame(r,now);return}
-  if(until(r)>now)return reject(c,'掉线保护中，恢复后请再操作');
-  if(!cmd||typeof cmd!=='object')return reject(c,'无效的操作');
+  if(until(r)>now)return deny('掉线保护中，恢复后请再操作');
+  if(!cmd||typeof cmd!=='object'||Array.isArray(cmd))return deny('无效的操作');
+  // Only {type, seq, cmd: {kind: 'wave'}}. The seat and simulation own
+  // targeting, charge, strength and both deadlines.
+  if(cmd.kind==='wave'&&(r.v!==MATCH_VERSION||Object.keys(m).length!==3||Object.keys(cmd).length!==1))return deny('无效的造浪指令');
   let err='';
   if(cmd.kind==='answer'){
    const {slot,pick}=cmd;
-   if(!Number.isInteger(slot)||slot<0||slot>=s.ids.length||slot!==s.answers.length||!Number.isInteger(pick)||pick< -1||pick>3)return reject(c,'这次答题无效或已经结算');
+   if(!Number.isInteger(slot)||slot<0||slot>=s.ids.length||slot!==s.answers.length||!Number.isInteger(pick)||pick< -1||pick>3)return deny('这次答题无效或已经结算');
    const id=s.ids[slot],ok=B.validAnswer(id,pick);
    const result=M.challenge(r.game,p,slot,ok,pick===-1);
-   if(!result)return reject(c,'答题冷却中或本题已提交');
+   if(!result)return deny('答题冷却中或本题已提交');
    if(slot+1>=s.ids.length)B.extend(s.ids,s.units,r.game.seed);
    s.answers.push({...result,id,pick,ok})
   }else if(allowed.has(cmd.kind))err=M.issue(r.game,p,cmd);
   else err='未知指令';
-  if(err)reject(c,err);else this.frame(r,now)
+  if(err)deny(err);else this.frame(r,now)
  }
  advance(r,now){
   if(!r.game||r.game.end)return;

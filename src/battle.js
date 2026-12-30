@@ -1,8 +1,10 @@
 'use strict';
 const M=require('./sim'),{quickHud}=require('./quick');
+const {waveButton,waveFeedback}=require('./wave-hud');
 const {C,TAU,clock,sides,teams,clamp}=require('./paint');
 const chart=require('./chart');
 const sea=require('./sea-fx');
+const waveView=require('./wave-view');
 function layout(a){
  const u=a.ui;
  const margin=a.safe+13;
@@ -120,15 +122,17 @@ function island(a,b,i){
  }
  u.hit('port'+i,x-s*.54,y-s*.53,s*1.08,s*.9+lh,()=>a.move(i),port.name+' · '+(g.quick?base?'主港':'点岛派船':port.benefit))
 }
-function fleet(a,{s,x,y,z,sy}){
+function fleet(a,{s,x,y,z,sy,roll=0,waterY=sy}){
  const u=a.ui,p=s.p,id=s.k,me=p===a.side,selected=me&&id===a.selected,sx=x;
  if(selected){u.glow(sx,sy,z*.94,'rgba(255,218,94,.95)');u.oval(x,y+z*.24,z*.6,z*.27,null,C.gold,4)}
- u.oval(x,sy+z*.26,z*.43,z*.12,'rgba(2,36,54,.48)','rgba(194,247,242,.74)',1.4);
+ u.oval(x,waterY+z*.26,z*.43,z*.12,'rgba(2,36,54,.48)','rgba(194,247,242,.74)',1.4);
+ if(roll){const c=u.c;c.save();c.translate(x,sy);c.rotate(roll);c.translate(-x,-sy)}
  u.sprite('ships',p*3+id%2,sx,sy-z*.1,z,z,s.face===-1);
- const px=x-z*.42,py=sy-z*.35;
+ if(roll)u.c.restore();
+ const px=x-z*.42,py=waterY-z*.35;
  const k=clamp(1/(a.scalex||1),1,1.3);
  u.dot(px,py,10.5*k,selected?'#965307':teams[p],selected?'#ffe398':sides[p],1.7*k);u.text(id+1,px,py+.7,13.5*k);
- u.bar(x-z*.34,sy+z*.345,z*.68,5,s.hp/100,s.hp<25?'#ff6151':sides[p]);
+ u.bar(x-z*.34,waterY+z*.345,z*.68,5,s.hp/100,s.hp<25?'#ff6151':sides[p]);
  if(me)u.hit('fleet'+id,x-z*.54,y-z*.65,z*1.08,z*1.17,()=>a.select(id),M.FLEET[id]+' · 选择')
 }
 function hud(a,b){
@@ -136,28 +140,30 @@ function hud(a,b){
  const left=b.margin,right=w-b.margin-a.extra;
  u.rect(0,0,w,95+a.top,u.color(0,95+a.top,'rgba(2,17,34,.95)','rgba(4,32,54,.68)','rgba(3,33,60,0)'));
  u.roundBtn('pause',a.netPlay?'more':'pause',left+25,sy,22,()=>a.pop('pause'),a.netPlay?'菜单':'暂停');
- let panelWidth=w<1010?221:251;
+ const room=right-left,controls=a.netPlay?100:139;
+ const panelWidth=Math.min(w<1010?221:251,room*.315);
  const v=left+59;
  u.shape(v,sy-23,panelWidth,46,9,'rgba(5,27,46,.9)','#6c9ba9');
  u.line(v+panelWidth/2,sy-15,v+panelWidth/2,sy+15,'#47697e');
  [m.gold,m.wood].forEach((q,i)=>{
   const xx=v+panelWidth/2*i;
-  u.icon(i,xx+24,sy,37);u.text(Math.floor(q),xx+47,sy-8,19,'#fff4cd','left',true,67);
-  u.text('+'+m.income[i].toFixed(1)+'/秒',xx+47,sy+11,13.3,C.mint,'left',false)
+  const dx=Math.min(47,panelWidth*.19),limit=panelWidth/2-dx-4;
+  u.icon(i,xx+dx/2,sy,dx*.8);u.text(Math.floor(q),xx+dx,sy-8,19,'#fff4cd','left',true,limit);
+  u.text('+'+m.income[i].toFixed(1)+'/秒',xx+dx,sy+11,13.3,C.mint,'left',false,limit)
  });
  u.hit('resources',v,sy-24,panelWidth,48,()=>a.pop('build'),'金币与木材 · 建设');
- const cx=(right+left)/2+(a.extra?20:0);
- const cw=Math.min(296,(right-left)-panelWidth-310);
+ const cw=Math.min(296,room-panelWidth-controls-77);
+ const cx=clamp((right+left)/2+(a.extra?20:0),v+panelWidth+9+cw/2,right-controls-9-cw/2);
  u.shape(cx-cw/2,sy-28,cw,57,11,'rgba(4,25,45,.96)','#b8a576',1.25);
  const timed=g.t>=900;
  u.text(clock((timed?1080:900)-g.t),cx,sy-8,24,timed?'#ffbb83':'#fff7dd');
  u.text(timed?'加 时 赛':a.netPlay?'好友对战':'人机对战',cx,sy+14,12.8,C.soft);
  [a.side,1-a.side].forEach((p,j)=>{
-  const xx=cx+(j?1:-1)*(cw/2-40);u.text(M.NAMES[p],xx,sy-9,16.5,sides[p]);
+  const xx=cx+(j?1:-1)*(cw/2-Math.min(40,cw*.16));u.text(M.NAMES[p],xx,sy-9,16.5,sides[p]);
   for(let k=0;k<3;k++)u.diamond(xx+(k-1)*15,sy+12,5.1,g.ports[2+k].owner===p?sides[p]:'#24455e',g.ports[2+k].owner===p?'#fff8ce':'#55738b')
  });
  u.hit('timer',cx-cw/2,sy-28,cw,56,()=>a.pop('progress'),'倒计时与双方进度');
- const span=Math.max(139,Math.min(226,right-cx-cw/2-13));
+ const span=Math.min(226,right-cx-cw/2-9);
  if(!a.netPlay){
   const sw=Math.min(80,span*.36);
   u.button('speed','×'+a.speed,right-span,sy-21,sw,43,()=>a.cycle(),{size:18,on:a.speed>1});
@@ -165,9 +171,10 @@ function hud(a,b){
  }else{
   u.button('progress','战况',right-Math.min(125,span),sy-21,Math.min(125,span),43,()=>a.pop('progress'),{size:17,sym:'flag'})
  }
- const status=notice(a);
+ const status=notice(a),yy=b.bottom+6;
+ const lane=waveFeedback(a,b.margin,yy,31);
  if(status){
-  let xx=w/2,yy=b.bottom+6,st=status.text,sw=Math.min(w*.65,Math.max(210,st.length*16.3+48));
+  let xx=w/2,st=status.text,sw=Math.min(lane,w*.65,Math.max(210,st.length*16.3+48));
   u.round(xx-sw/2,yy-15,sw,31,15,'rgba(4,28,45,.91)',status.col||'#afc6be',1);
   u.text(st,xx,yy,15.5,status.col||C.text,'center',true,sw-26)
  }
@@ -193,12 +200,12 @@ function toolbar(a,b){
  const u=a.ui,g=a.sim,p=a.side,m=g.players[p],w=u.w,h=u.h,fleet=M.mines(g,p);
  const y=h-a.bottom-85,ht=73,left=b.margin,right=w-left,avail=w-left*2;
  u.rect(0,y-20,w,ht+33+a.bottom,u.color(y-20,ht+22,'rgba(1,15,36,0)','rgba(3,22,41,.94)','#041a30'));
- const gap=7,card=Math.min(106,avail*.09),pos=left+4*(card+gap);
+ const gap=avail<950?5:7,card=Math.min(106,avail*.088),pos=left+4*(card+gap);
  for(let k=0;k<4;k++){
   const ship=fleet[k],x=left+k*(card+gap),id='ship'+k,on=k===a.selected;
   if(!ship){
    u.shape(x,y,card,ht,8,'rgba(5,26,42,.75)','#547993');
-   u.sym('plus',x+card/2,y+24,23,'#a8c5cc');u.text('造船坞 '+(k-1),x+card/2,y+53,13.5,C.soft);
+   u.sym('plus',x+card/2,y+24,23,'#a8c5cc');u.text('造船坞 '+(k-1),x+card/2,y+53,13.5,C.soft,'center',true,card-6);
    u.hit(id,x,y,card,ht,()=>a.pop('build'),'建造船坞解锁第'+(k+1)+'队');
   }else{
    u.shape(x,y,card,ht,8,u.color(y,ht,on?'#4e7a85':'#224b62','#071d35'),on||a.hover===id?C.gold:'#6594a8',on?2.7:1.1);
@@ -211,13 +218,15 @@ function toolbar(a,b){
   }
  }
  const wind=clamp((g.t-m.boostReady+70)/70,0,1),ready=wind===1;
- const sw=clamp((right-pos)*.138,72,112),mid=pos+sw/2;
+ const sw=clamp(avail*.076,64,102),mid=pos+sw/2;
  u.dot(mid,y+30,28,'#153c54','#acc6c9',1.6);
  u.arc(mid,y+30,29,wind,ready?C.gold:C.aqua,3);if(ready)u.icon(9,mid,y+28,47);
  if(!ready){u.dot(mid,y+30,26,'rgba(2,23,42,.67)');u.text(Math.ceil(m.boostReady-g.t),mid,y+31,21)}
  u.text(m.boostUntil>g.t?'加速中':'顺风',mid,y+67,14.5,ready?C.gold:C.soft);
  u.hit('boost',pos+1,y,sw-2,80,()=>a.cmd({kind:'boost'}),'顺风 · 恢复士气和加速');
- const start=pos+sw+7,rest=right-start,cw=(rest-3*gap)/4.37;
+ const start=pos+sw+gap,rest=right-start,cw=(rest-4*gap)/5.6;
+ const waveX=start+3*(cw+gap),waveW=cw*1.14;
+ waveButton(a,waveX,y,waveW,ht);
  const cards=[
   ['build','建设',2,m.build?Math.ceil(m.build.left)+'s':'港口设施',m.build?1-m.build.left/m.build.full:0],
   ['tech','科研',5,m.res?Math.ceil(m.res.left)+'s':m.tech+' / 5',m.res?1-m.res.left/m.res.full:0],
@@ -225,13 +234,13 @@ function toolbar(a,b){
   ['challenge','答题',8,m.quizWait>0?'冷却 '+Math.ceil(m.quizWait)+'s':M.bonus(g,p).name+'奖励',0]
  ];
  cards.forEach(([id,title,img,sub,percent],i)=>{
-  const x=start+(cw+gap)*i,z=i===3?right-x:cw,on=i===3&&!m.quizWait;
+  const x=i===3?waveX+waveW+gap:start+(cw+gap)*i,z=i===3?right-x:cw,on=i===3&&!m.quizWait;
   u.shape(x,y,z,ht,9,u.color(y,ht,on?'#285769':'#224960',on?'#142d42':'#0a233b'),on||u.hover===id?C.gold:'#678da2',on?1.8:1.1);
-  const iconSize=Math.min(53,z*.42);
-  u.icon(img,x+z*.24,y+ht*.46,iconSize);
-  const xx=x+z*.69;
-  u.text(title,xx,y+26,18.5,on?C.gold:C.text,'center',true,z*.58);
-  u.text(sub,xx,y+48,14,m.block&&i===2?'#ffad8b':C.soft,'center',false,z*.56);
+  const icon=z>=116;
+  if(icon)u.icon(img,x+z*.22,y+ht*.46,Math.min(53,z*.39));
+  const xx=x+z*(icon?.69:.5),tw=icon?z*.56:z-10;
+  u.text(title,xx,y+25,19,on?C.gold:C.text,'center',true,tw);
+  u.text(sub,xx,y+49,15,m.block&&i===2?'#ffad8b':C.soft,'center',false,tw);
   if(percent>0)u.bar(x+9,y+ht-10,z-18,6,percent,C.aqua);
   u.hit(id,x,y,z,ht,()=>i===3?a.ask():a.pop(id),title+' · '+sub)
  })
@@ -244,7 +253,8 @@ function battle(a){
   for(const i of (g.quick?[2,4,3,0,1]:[2,4,5,6,3,0,1]))island(a,b,i);
   for(let p of [1-a.side,a.side])for(const v of units)if(v.s.p===p)fleet(a,v);
  }
- if(a.overlay&&a.cam)return;
+ waveView.launch(a);
+ if(a.overlay)return;
  if(g.quick)quickHud(a,b);else{hud(a,b);toolbar(a,b);}
  if(a.cam)chart.controls(a,b)
 }

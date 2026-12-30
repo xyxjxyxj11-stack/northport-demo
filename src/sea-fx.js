@@ -3,6 +3,8 @@
 // the simulation, but never replay a departure or a clash already in progress.
 const {clamp,model,mul,TAU}=require('./space');
 const {Mesh}=require('./mesh');
+const {FACTOR}=require('./wave');
+const swell=require('./wave-ships');
 const {sin,cos,PI}=Math;
 const reduced=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
 const slot=s=>s.p*4+s.k;
@@ -21,18 +23,22 @@ function sample(a){
  const state=v.sea,paused=a.paused?.()||a.hidden||a.offline||a.status?.paused;
  const still=!!(reduced?.matches||a.pref?.reducedMotion);
  const dt=paused?0:Math.max(0,now-state.at);
+ state.hullTime=(state.hullTime??now)+dt;
  state.at=now;state.tick=g.tick;state.time+=dt;state.still=still;
  for(const s of g.ships){
   const id=slot(s),b=state.ships[id]||(state.ships[id]={flow:id*.274,kick:1});
   const moving=s.at===-1&&!s.back&&!g.end;
+  b.wave=swell.motion(g,s,b.wave,dt,a.speed||1,still);
   if(!moving||still)b.kick=1;
   else if(b.at>=0&&!paused){b.kick=0;b.origin=null}
   else b.kick=Math.min(1,b.kick+dt/.86);
   b.at=s.at;b.moving=moving;b.still=still;
   if(!moving)continue;
-  b.power=drive(a,s);
-  if(!still)b.flow+=dt*(.85+.89*b.power);
-  b.length=1.69+(1.36+2.37*b.power)*Math.min(1,b.kick*1.74)
+  // The strip starts at the bow. Scale only the trail beyond the stern.
+  const drivePower=drive(a,s),rate=b.wave?FACTOR:1;
+  b.power=drivePower*rate;
+  if(!still)b.flow+=dt*(.85+.89*drivePower)*rate;
+  b.length=1.69+(1.36+2.37*drivePower)*Math.min(1,b.kick*1.74)*rate
  }
  for(let i=0;i<g.ports.length;i++){
   const coast=state.shores[i]||(state.shores[i]={age:1});
@@ -80,8 +86,10 @@ function spray(){
  return m.bake()
 }
 function wake(scene,ship,b,close){
- if(!b.moving)return;
+ if(!b.moving&&!b.wave)return;
  const {pos,scale,yaw}=ship,base=model(pos.x,0,pos.z,scale,yaw);
+ if(b.wave)swell.breaker(scene,base,b.wave,spray);
+ if(!b.moving)return;
  const {power,length,flow,kick}=b;
  (scene.wakes||(scene.wakes=[])).push({matrix:base,power,length,flow});
  if(b.still)return;

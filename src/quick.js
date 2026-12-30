@@ -1,6 +1,7 @@
 'use strict';
 const {C,clock,sides,clamp}=require('./paint');
 const M=require('./sim'),{forecast}=require('./award');
+const {waveButton,waveFeedback}=require('./wave-hud');
 
 const team=k=>'第 '+(k+1)+' 队';
 function progress(g,p){
@@ -96,26 +97,29 @@ function quickHud(a,b){
  scoreboard(a,b,scale);
  const h=82,y=u.h-a.bottom-h-13,cy=y-28;
  const [txt,col]=message(a),size=18*scale;
+ const lane=waveFeedback(a,b.margin,cy-2,34);
  u.setfont(size);
- const tw=Math.min(w-2*b.margin,Math.max(248,u.c.measureText(txt).width+58));
+ const tw=Math.min(lane,Math.max(248,u.c.measureText(txt).width+58));
  u.round((w-tw)/2,cy-19,tw,38,19,'rgba(4,29,47,.93)','#93b9b8',1.06);
  u.text(txt,w/2,cy,size,col,'center',true,tw-22);
  u.rect(0,y-12,w,h+25+a.bottom,u.color(y-12,h+28,'rgba(0,23,41,0)','rgba(3,28,50,.88)','#041a30'));
- const span=Math.min(983*scale,w-2*b.margin-8),start=(w-span)/2,gap=10,cw=(span-4*gap)/6.12;
+ const span=Math.min(1128*scale,w-2*b.margin-8),start=(w-span)/2,gap=span<930?7:10,cw=(span-5*gap)/6.95;
  for(let k=0;k<3;k++)fleetCard(a,k,start+k*(cw+gap),y,cw,h,scale);
- const wind=start+3*(cw+gap),windW=cw*1.1,cd=Math.ceil(m.boostReady-g.t),active=Math.ceil(m.boostUntil-g.t);
+ const wind=start+3*(cw+gap),windW=cw*1.06,cd=Math.ceil(m.boostReady-g.t),active=Math.ceil(m.boostUntil-g.t);
  const windName=active>0?'顺风 '+active+' 秒':'顺风';
  u.button('boost',windName,wind,y,windW,h,()=>{
   if(cd>0){a.toast('顺风冷却中');return}
   a.cmd({kind:'boost'});
   if(!a.note&&!a.netPlay)a.toast('全队提速   ·   恢复士气','good')
- },{size:19.5*scale,icon:9,iconScale:.6,muted:cd>0&&active<=0,on:active>0,
+ },{size:19.5*scale,icon:windW>=168?9:null,iconScale:.6,muted:cd>0&&active<=0,on:active>0,
     detail:cd>0?'冷却 '+cd+' 秒':'提速 · 补士气',detailSize:15.6*scale});
- const xq=wind+windW+gap,rest=start+span-xq,wait=Math.ceil(m.quizWait||0);
+ const waveX=wind+windW+gap;
+ waveButton(a,waveX,y,cw,h);
+ const xq=waveX+cw+gap,rest=start+span-xq,wait=Math.ceil(m.quizWait||0);
  const open=a.question&&a.question.slot===m.challenges&&!a.question.result;
  const label=wait?'答题冷却':open?'继续答题':'答题加速';
  const detail=wait?wait+' 秒后可答':forecast(g,p).label;
- u.button('challenge',label,xq,y,rest,h,()=>a.ask(),{gold:!wait,muted:!!wait,size:21.5*scale,icon:8,iconScale:.75,detail,detailSize:16.5*scale});
+ u.button('challenge',label,xq,y,rest,h,()=>a.ask(),{gold:!wait,muted:!!wait,size:21.5*scale,icon:rest>=260?8:null,iconScale:.75,detail,detailSize:16.5*scale});
  if(m.streak>1){
   const dot=xq+rest-40;
   u.round(dot-35,y-11,70,24,12,'#943c23','#ffe8b1',1.4);u.text(m.streak+' 连对',dot,y+1,14,C.text)

@@ -8,7 +8,7 @@ async function build(){
  fs.mkdirSync(out,{recursive:true});
  const image=await QR.toBuffer(url,{margin:4,scale:16,errorCorrectionLevel:'Q',color:{dark:'#082942',light:'#FFFFFF'}});
  const data={url,qr:'data:image/png;base64,'+image.toString('base64')};
- const meta='<meta name="description" content="在日夜变化的 3D 群岛派船、跟船、夺岛，两三分钟打一局。随时选做数学、物理、化学、会计、经济、生物的 Edexcel IAL 小挑战。"><meta property="og:title" content="北港纪元 3D · 三分钟夺岛"><meta property="og:type" content="website"><meta property="og:url" content="'+url+'"><meta property="og:description" content="无需登录，点帆船跟随舰队。守住两座岛，累计 100 秒就赢。">';
+ const meta='<meta name="description" content="派船夺岛，答对题就能造浪，让对手全屏晃动、舰队减速。随时选做数学、物理、化学、会计、经济、生物的 Edexcel IAL 小挑战。"><meta property="og:title" content="北港纪元 3D · 三分钟夺岛"><meta property="og:type" content="website"><meta property="og:url" content="'+url+'"><meta property="og:description" content="无需登录，点帆船跟随舰队。守住两座岛，累计 100 秒就赢。">';
  const page=fs.readFileSync(path.join(root,'public/index.html'),'utf8')
   .replace('<title>',meta+'<title>')
   .replace('<script>globalThis.__NORTHPORT=',()=>'<script>globalThis.__NORTHPORT_PREVIEW__='+JSON.stringify(data)+';globalThis.__NORTHPORT=');
@@ -20,6 +20,8 @@ async function build(){
   '# 北港纪元 3D · '+require('../package.json').version,
   '',
   '[可玩版本档案]('+url+'versions/) · [联机运行说明](https://github.com/xyxjxyxj11-stack/northport-demo/blob/source/DEPLOY.md)',
+  '',
+  '答对存 1 次造浪，点「立即造浪」或等对方冲岛再用。中招后屏幕和题卡一起晃，舰队减速 40%，持续 4 秒。想体验反击，选标准或挑战难度，先造浪，再派船出港。',
   '',
   '派船时能听到起锚声。开启顺风后，跟船看尾浪和船头水花。双方在同一座岛上交战时，岛体会短暂震动。',
   '',
