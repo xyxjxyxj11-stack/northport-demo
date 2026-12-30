@@ -32,7 +32,7 @@ function pose(u,d){
  if(kind==='wind'){
   add(kind,prop.wind,model(0,-.015,0,1.07,sway*.69,0,-.084+.123*sin(t*2)))
  }else if(kind.startsWith('ship')){
-  const id=+kind.slice(4),team=id>=3?1:0,ship=id%3;
+  const id=+kind.slice(4),team=Math.floor(id/3),ship=id%3;
   const heading=(team?Math.PI+.383:-.391)+(mini?.289:.671)*sin(t*1.31+id);
   s.put('ship'+team+'/'+ship+(mini?'':'hero'),()=>vessel(team,ship,!mini),mul(root,model(0,-.744,0,.907,heading,.062*sin(t*1.283),.071*cos(t*1.835))))
  }else if(kind.startsWith('isle')){

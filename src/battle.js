@@ -11,10 +11,11 @@ function layout(a){
  const margin=a.safe+13;
  const top=70+a.top,bottom=u.h-116-a.bottom;
  const mh=bottom-top-29;
- const unit=a.sim.quick?Math.min(mh*.373,(u.w-2*margin)*.147):Math.min(mh*.274,(u.w-2*margin)*.115);
+ const trio=M.trio(a.sim);
+ const unit=trio?Math.min(mh*(a.sim.quick?.28:.233),(u.w-2*margin)*(a.sim.quick?.128:.117)):a.sim.quick?Math.min(mh*.373,(u.w-2*margin)*.147):Math.min(mh*.274,(u.w-2*margin)*.115);
  const points=M.nodes(a.sim).map((p,i)=>({
-  x:margin+(u.w-2*margin)*p.x,y:top+mh*p.y,
-  size:unit*(i<2?a.sim.quick?1.34:1.56:i===3?1.04:i>4?.96:1)
+  x:margin+(u.w-2*margin)*p.x,y:top+mh*(trio?.147+p.y*.734:p.y),
+  size:unit*(trio?p.type==='base'?1.25:p.type==='market'?.799:.963:i<2?a.sim.quick?1.34:1.56:i===3?1.04:i>4?.96:1)
  }));
  return {points,unit,top,bottom,mh,margin,inner:u.w-2*margin}
 }
@@ -43,8 +44,8 @@ function water(a,box){
 }
 function route(a,b){
  const u=a.ui,g=a.sim;
- for(let p=0;p<2;p++){
-  const tm=g.players[p];if(!tm.b[2]||tm.delivered>=600)continue;
+ for(let p=0;p<g.players.length;p++){
+  const tm=g.players[p];if(tm.out||!tm.b[2]||tm.delivered>=600)continue;
   const h=b.points[p],m=b.points[tm.market],f=tm.trade;
   const loc=t=>({x:h.x+(m.x-h.x)*t,y:h.y+(m.y-h.y)*t+Math.sin(t*Math.PI)*(p?-1:1)*35});
   const ink=tm.block?'rgba(255,134,96,.75)':'rgba(255,219,133,.65)';
@@ -55,13 +56,13 @@ function route(a,b){
  }
 }
 function island(a,b,i){
- const g=a.sim,n=g.ports[i],port=M.PORTS[i],u=a.ui,c=u.c;
- const {x,y,size:s}=b.points[i],own=n.owner,col=sides[own<0?2:own],team=teams[own<0?2:own];
- const focus=a.hover==='port'+i,can=a.selected>=0,bonus=g.supply.node===i,base=i<2,key=!base&&i<5;
+ const g=a.sim,n=g.ports[i],port=M.nodes(g)[i],u=a.ui,c=u.c;
+ const {x,y,size:s}=b.points[i],own=n.owner,col=sides[own<0?3:own],team=teams[own<0?3:own];
+ const focus=a.hover==='port'+i,can=a.selected>=0,bonus=g.supply.node===i,base=port.type==='base',key=port.type==='key';
  const coast=b.sea.shores[i],active=coast.active;
- const siege=base?g.players[1-i].siege/30:0;
+ const siege=base?M.siegeAt(g,i)/30:0;
  const yb=y+s*.23;
- u.glow(x,yb,s*.86,own<0?'rgba(128,251,214,.5)':own===0?'rgba(39,216,255,.77)':'rgba(255,164,93,.52)');
+ u.glow(x,yb,s*.86,own<0?'rgba(128,251,214,.5)':own===2?'rgba(202,151,255,.68)':own===0?'rgba(39,216,255,.77)':'rgba(255,164,93,.52)');
  u.oval(x,yb+3,s*.493,s*.227,'rgba(0,36,61,.56)');
  u.oval(x,yb,s*.51,s*.224,null,'rgba(183,254,241,.38)',2);
  const cycle=(u.t*.32+i*.217)%1;c.globalAlpha=.42*(1-cycle);
@@ -80,22 +81,22 @@ function island(a,b,i){
   const xx=x+s*.27,yy=y-s*.16,hh=s*.31;
   u.line(xx,yy+5,xx,yy-hh,'#482f22',3.1);u.line(xx-1,yy+4,xx-1,yy-hh,'#f9e2a6',1.15);
   let flap=Math.sin(u.t*4+i)*2;
-  u.path([xx,yy-hh,xx+13,yy-hh+2,xx+27,yy-hh+1+flap,xx+22,yy-hh+8+flap,xx+27,yy-hh+15+flap,xx+12,yy-hh+16,xx,yy-hh+13],own===0?'#0d8ff0':'#f65a31',C.text,1);
+  u.path([xx,yy-hh,xx+13,yy-hh+2,xx+27,yy-hh+1+flap,xx+22,yy-hh+8+flap,xx+27,yy-hh+15+flap,xx+12,yy-hh+16,xx,yy-hh+13],own===0?'#0d8ff0':own===2?'#9042df':'#f65a31',C.text,1);
   u.diamond(xx+10,yy-hh+8,3,'#ffeb9f')
  }
- if(i===2){
+ if(i===M.keyStart(g)){
   const sx=x-s*.06,sy=y-s*.412;
   u.glow(sx,sy,12+4*Math.sin(u.t*3),'#ffe7a4');u.dot(sx,sy,2.9,'#fffbd0')
  }
  if(active)c.restore();
- const label=port.name;
+ const label=base&&g.players[i].out?'已撤离':port.name;
  const lw=base?113:key?107:88,lh=28,lx=x-lw/2,ly=y+s*.335;
  u.shape(lx,ly+2,lw,lh,6,'rgba(2,25,44,.5)');
  u.shape(lx,ly,lw,lh,6,u.color(ly,lh,team,'#09233d'),focus?C.gold:col,1.3);
  const symbol=base?'anchor':key?'flag':'cash';
  if(symbol==='cash')u.icon(0,lx+16,ly+14,19);else u.sym(symbol,lx+17,ly+14,17,own===-1?C.gold:col);
  u.text(label,x+8,ly+14,16.5,C.text);
- if(n.cap>0||siege>0){let f=Math.max(n.cap,siege);u.bar(lx+2,ly+lh+2,lw-4,8,f,sides[base?1-i:n.by])}
+ if(n.cap>0||siege>0){let f=Math.max(n.cap,siege);u.bar(lx+2,ly+lh+2,lw-4,8,f,sides[base?M.besieger(g,i):n.by])}
  if(base&&g.players[i].build&&!g.quick){
   const pr=g.players[i].build;
   const tx=x,ty=y-s*.46;
@@ -157,13 +158,21 @@ function hud(a,b){
  const cx=clamp((right+left)/2+(a.extra?20:0),v+panelWidth+9+cw/2,right-controls-9-cw/2);
  u.shape(cx-cw/2,sy-28,cw,57,11,'rgba(4,25,45,.96)','#b8a576',1.25);
  const timed=g.t>=900;
+ if(M.trio(g)){
+  u.text(clock((timed?1080:900)-g.t)+'  ·  '+(timed?'加时':'三方海战'),cx,sy-11,17.5,C.text,'center',true,cw-8);
+  g.players.forEach((player,p)=>{
+   const x=cx+(p-1)*cw*.31;
+   u.text((p===a.side?'我':M.NAMES[p])+' '+(player.out?'撤':M.count(g,p)+'岛'),x,sy+12,15,sides[p],'center',true,cw*.295)
+  })
+ }else{
  u.text(clock((timed?1080:900)-g.t),cx,sy-8,24,timed?'#ffbb83':'#fff7dd');
  u.text(timed?'加 时 赛':a.netPlay?'好友对战':'人机对战',cx,sy+14,12.8,C.soft);
  [a.side,1-a.side].forEach((p,j)=>{
   const xx=cx+(j?1:-1)*(cw/2-Math.min(40,cw*.16));u.text(M.NAMES[p],xx,sy-9,16.5,sides[p]);
   for(let k=0;k<3;k++)u.diamond(xx+(k-1)*15,sy+12,5.1,g.ports[2+k].owner===p?sides[p]:'#24455e',g.ports[2+k].owner===p?'#fff8ce':'#55738b')
  });
- u.hit('timer',cx-cw/2,sy-28,cw,56,()=>a.pop('progress'),'倒计时与双方进度');
+ }
+ u.hit('timer',cx-cw/2,sy-28,cw,56,()=>a.pop('progress'),'倒计时与战况');
  const span=Math.min(226,right-cx-cw/2-9);
  if(!a.netPlay){
   const sw=Math.min(80,span*.36);
@@ -181,20 +190,22 @@ function hud(a,b){
  }
 }
 function notice(a){
- const g=a.sim,p=a.side,m=g.players[p],e=g.players[1-p];
+ const g=a.sim,p=a.side,m=g.players[p];
+ const rival=M.trio(g)?M.rivals(g,p).sort((i,j)=>M.score(g,j)-M.score(g,i))[0]:1-p;
+ const e=g.players[rival];if(!e)return null;
  if(a.selected>=0)return {text:M.FLEET[a.selected]+'已选中 · 点岛屿派遣，再点队伍取消',col:C.gold};
- if(e.siege>0)return {text:'主港危急！夺回主港，打断敌方占领',col:'#ffac83'};
- if(e.hold>=185||e.launch>=50||(e.delivered>=500&&g.t>650&&!e.block))return {text:e.launch>=50?'对方星港即将启航！夺取三座据点断电':e.hold>=185?'对方即将获得领土胜利，夺回据点':'对方商船接近目标，封锁'+M.PORTS[e.market].name,col:'#ffbd91'};
+ if(M.siegeAt(g,p)>0)return {text:'主港危急！夺回主港，打断敌方占领',col:'#ffac83'};
+ if(e.hold>=185||e.launch>=50||(e.delivered>=500&&g.t>650&&!e.block))return {text:e.launch>=50?'对方星港即将启航！夺取三座据点断电':e.hold>=185?'对方即将获得领土胜利，夺回据点':'对方商船接近目标，封锁'+M.nodes(g)[e.market].name,col:'#ffbd91'};
  let latest=a.indicators[a.indicators.length-1];
- if(latest&&a.time-latest.at<2.8)return {text:latest.msg,col:latest.p===1-p?'#ffba8e':C.gold};
+ if(latest&&a.time-latest.at<2.8)return {text:latest.msg,col:latest.p>=0&&latest.p!==p?'#ffba8e':C.gold};
  if(!m.moves)return {text:'点北港派出空闲舰队，或先选下方队伍再点海岛',col:'#ffe6ad'};
  if(!m.build&&!m.b.some(Boolean))return {text:'点「建设」建造船坞，增加第三支舰队',col:C.gold};
- if(m.block)return {text:M.PORTS[m.market].name+'遭封锁 · 夺回集市或点商路改道',col:'#ffb894'};
+ if(m.block)return {text:M.nodes(g)[m.market].name+'遭封锁 · 夺回集市或点商路改道',col:'#ffb894'};
  if(m.b[5]&&M.count(g,p)===0)return {text:'星港供能中断 · 占领任意核心据点',col:C.gold};
  if(!m.res&&m.b[3]&&m.tech<5&&Math.floor(g.t)%18<9)return {text:'新科技可研究 · 点「科研」选择下一项',col:C.aqua};
  if(m.challenges===0&&g.t>40&&g.t<70)return {text:'答题加速造船、整备或科研，战局持续进行',col:C.aqua};
- if(m.hold>0||e.hold>0)return {text:'领土计时   我方 '+clock(240-m.hold)+'   /   对方 '+clock(240-e.hold)+'   ·   保持 2 座据点'}
- if(g.supply.end-g.t<18)return {text:'物资即将抵达'+M.PORTS[g.supply.node].name+' · 控制该岛可领取',col:C.gold};
+ if(m.hold>0||e.hold>0)return {text:'领土计时   我方 '+clock(240-m.hold)+'   /   '+(M.trio(g)?M.NAMES[rival]:'对方')+' '+clock(240-e.hold)+'   ·   保持 2 座据点'}
+ if(g.supply.end-g.t<18)return {text:'物资即将抵达'+M.nodes(g)[g.supply.node].name+' · 控制该岛可领取',col:C.gold};
  return null
 }
 function toolbar(a,b){
@@ -212,7 +223,7 @@ function toolbar(a,b){
    u.shape(x,y,card,ht,8,u.color(y,ht,on?'#4e7a85':'#224b62','#071d35'),on||a.hover===id?C.gold:'#6594a8',on?2.7:1.1);
    u.sprite('ships',3*p+k%2,x+card*.53,y+21,49,49,p===1);
    u.dot(x+12,y+14,9.5,teams[p],sides[p]);u.text(k+1,x+12,y+14,13);
-   let line=ship.back>0?'整备 '+Math.ceil(ship.back)+'s':ship.at<0?'→ '+M.PORTS[ship.dest].name:M.PORTS[ship.at].name;
+   let line=ship.back>0?'整备 '+Math.ceil(ship.back)+'s':ship.at<0?'→ '+M.nodes(g)[ship.dest].name:M.nodes(g)[ship.at].name;
    u.text(line,x+card/2,y+51,14,on?C.gold:C.text,'center',true,card-6);
    u.bar(x+8,y+63,card-16,6,ship.hp/100,ship.hp<25?'#f77469':C.mint);
    u.hit(id,x,y,card,ht,()=>a.select(k),M.FLEET[k]+' · '+line)
@@ -255,11 +266,21 @@ function battle(a){
  if(!chart.map(a,b)){
   a.cam=null;a.map=null;water(a,b);route(a,b);
   const units=b.units=chart.flatFleet(a,b);
-  for(const i of (g.quick?[2,4,3,0,1]:[2,4,5,6,3,0,1]))island(a,b,i);
-  for(let p of [1-a.side,a.side])for(const v of units)if(v.s.p===p)fleet(a,v);
+  const order=M.trio(g)?[...g.ports.keys()].sort((i,j)=>b.points[i].y-b.points[j].y):g.quick?[2,4,3,0,1]:[2,4,5,6,3,0,1];
+  for(const i of order)island(a,b,i);
+  for(const p of [...M.rivals(g,a.side),a.side])for(const v of units)if(v.s.p===p)fleet(a,v);
  }
  waveView.launch(a);cannonFx.world(a,b);
  if(a.overlay)return;
+ if(g.players[a.side].out){
+  const u=a.ui,locked=a.kit.peer&&a.side===0,cy=u.h-59-a.bottom;
+  u.block();
+  if(g.quick)require('./quick').scoreboard(a,b,1);
+  u.round(u.w/2-300,cy-34,600,68,13,'#05233bf5',C.aqua);
+  u.text(locked?'已撤离 · 房主观战中，请保持页面打开':'已撤离 · 观战中',u.w/2+(locked?0:-95),cy,20,C.text);
+  if(!locked)u.button('leaveWatch','返回首页',u.w/2+105,cy-25,174,50,()=>a.home(),{size:18});
+  return
+ }
  if(a.aim){aim.draw(a,b);return}
  if(g.quick)quickHud(a,b);else{hud(a,b);toolbar(a,b);}
  if(a.cam)chart.controls(a,b)

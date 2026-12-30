@@ -4,7 +4,7 @@ const {colors,GOLD,WOOD}=require('./coasts');
 const {bake,star}=require('./curios');
 const {yard}=require('./shipyard');
 const sin=Math.sin,cos=Math.cos;
-const glow=[colors[0][2],colors[1][2],'#ffe792'];
+const glow=[colors[0][2],colors[1][2],colors[2][2],'#ffe792'];
 function beam(){
  return bake(m=>m.light(1,()=>{
   m.beam([0,0,.096],[0,0,2.481],.036,'#ffea98',12,.364);
@@ -81,10 +81,10 @@ function shipyards(g,s,v,p){
  }
 }
 function activity(a,s,i,v){
- const g=a.sim,n=g.ports[i],r=v.r,t=s.time,contest=n.force[0]>0&&n.force[1]>0;
- if(i<2)shipyards(g,s,v,i);
+ const g=a.sim,n=g.ports[i],r=v.r,t=s.time,contest=require('./sea-fx').disputed(n);
+ if(i<g.players.length&&!g.players[i].out)shipyards(g,s,v,i);
  if(contest||n.cap>0){
-  const p=contest?2:Math.max(0,n.by),y=contest?.123:.54*n.cap;
+  const p=contest?3:Math.max(0,n.by),y=contest?.123:.54*n.cap;
   s.put('signal'+p,()=>signal(p),model(v.x,y*r,v.z,r,t*(contest?2.065:1.029)),true,true);
   s.put('rally'+p,()=>wreath(p),model(v.x,r*(.34+.212*sin(t*2.8)),v.z,r,t*1.437),true,true)
  }

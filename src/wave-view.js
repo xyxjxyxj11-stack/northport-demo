@@ -1,18 +1,18 @@
 'use strict';
-const {left,DURATION}=require('./wave');
+const {left,DURATION,sent,opponent}=require('./wave');
 const reduced=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
 const still=a=>!!(reduced?.matches||a.pref?.reducedMotion);
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const sin=Math.sin;
-const menus=new Set(['pause','quit','help','reset','offline']);
+const menus=new Set(['pause','quit','help','reset','offline','waveTarget']);
 
 // Timestamp each authoritative hit once. Interpolate the 5 Hz simulation on
 // the display clock. The renderer never writes to a match or a saved game.
 function seed(a){
  const g=a.sim,p=a.side;
  a.waveTransform=null;
- a.waveScene={round:a.roundId,side:p,inId:g?.players[p]?.waveId||0,outId:g?.players[1-p]?.waveId||0,
+ a.waveScene={round:a.roundId,side:p,inId:g?.players[p]?.waveId||0,outId:sent(g,p),
   incoming:-100,outgoing:-100,tx:0,ty:0,foam:0,age:0,launch:0}
 }
 function begin(a){
@@ -20,14 +20,14 @@ function begin(a){
  const g=a.sim,p=a.side;
  if(a.view!=='battle'||!g||g.end||g.waveEnabled===false)return;
  if(!a.waveScene||a.waveScene.round!==a.roundId||a.waveScene.side!==p)seed(a);
- const f=a.waveScene,own=g.players[p],foe=g.players[1-p],now=a.time;
- const incoming=left(g,p),outgoing=left(g,1-p),rate=a.speed||1;
+ const f=a.waveScene,own=g.players[p],casts=sent(g,p),now=a.time;
+ const incoming=left(g,p),outgoing=left(g,opponent(g,p)),rate=a.speed||1;
  const locked=a.hidden||a.offline||a.pending||a.status?.paused||a.waitSeaFrame||menus.has(a.overlay);
  if(own.waveId>f.inId){
   f.inId=own.waveId||0;f.incoming=now-(DURATION-incoming)/rate
  }
- if(foe.waveId>f.outId){
-  f.outId=foe.waveId||0;f.outgoing=now-(DURATION-outgoing)/rate
+ if(casts>f.outId){
+  f.outId=casts;f.outgoing=now-(DURATION-outgoing)/rate
  }
  f.launch=0;f.foam=0;
  if(locked||still(a)){

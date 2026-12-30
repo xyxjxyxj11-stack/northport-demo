@@ -17,8 +17,37 @@ const PORTS=[
 // Quick play has one objective. Both sides have identical distances to
 // the lighthouse and mirrored distances to the two southern islands.
 const QUICK_PORTS=PORTS.slice(0,5).map((v,i)=>({...v,x:[.115,.885,.5,.34,.66][i],y:[.436,.436,.21,.707,.707][i]}));
-const nodes=g=>g.quick?QUICK_PORTS:PORTS;
-const NAMES=['蔚蓝','赤霞'],FLEET=['先锋队','旗舰队','巡航队','远航队'];
+// In three-way matches port numbers 0..2 are homes, 3..5 are objectives,
+// and 6..8 are the classic trade routes. The board is equilateral in sailing
+// time, with two equally near objectives for every home. Keep the original
+// two-seat indices intact for saved matches, replays and AI.
+const TRIO_GOAL=180,SPAN=.316,TRI_HEIGHT=.642,TRI_MID=.201+TRI_HEIGHT/3;
+const trioHomes=[
+ {...PORTS[0],x:.5-SPAN,y:.201},
+ {...PORTS[1],x:.5+SPAN,y:.201},
+ {name:'紫岚港',x:.5,y:.201+TRI_HEIGHT,tile:6,type:'base',benefit:'紫方主港'}
+];
+const trioKeys=[
+ {...PORTS[2],x:.5,y:TRI_MID-TRI_HEIGHT*.52},
+ {...PORTS[3],x:.5-SPAN*.78,y:TRI_MID+TRI_HEIGHT*.26},
+ {...PORTS[4],x:.5+SPAN*.78,y:TRI_MID+TRI_HEIGHT*.26}
+];
+const TRIO_QUICK=[...trioHomes,...trioKeys];
+const TRIO_PORTS=[...TRIO_QUICK,
+ {...PORTS[5],x:.102,y:.817},
+ {...PORTS[6],x:.898,y:.817},
+ {...PORTS[5],name:'中市',x:.5,y:.456}
+];
+const trio=g=>g.players?.length===3;
+const nodes=g=>trio(g)?g.quick?TRIO_QUICK:TRIO_PORTS:g.quick?QUICK_PORTS:PORTS;
+const goal=g=>trio(g)?TRIO_GOAL:QUICK_GOAL;
+const keyStart=g=>trio(g)?3:2;
+const rivals=(g,p)=>g.players.map((_,i)=>i).filter(i=>i!==p&&!g.players[i].out);
+const hostile=(n,p)=>n.force.some((v,i)=>i!==p&&v>0);
+const blocked=(g,p,i)=>g.ports[i].owner>=0&&g.ports[i].owner!==p;
+const besieger=(g,i)=>trio(g)?g.ports[i].siegeBy??-1:1-i;
+const siegeAt=(g,i)=>trio(g)?g.ports[i].siege||0:g.players[1-i].siege;
+const NAMES=['蔚蓝','赤霞','紫岚'],FLEET=['先锋队','旗舰队','巡航队','远航队'];
 const ROUTES=['主港','领土','贸易','科技'];
 const METHODS=['驻守敌方主港 30 秒','累计控点 4 分钟','交付 600 单位货物','完成星港启航'];
 const BUILDS=[
@@ -38,6 +67,8 @@ const TECH=[
 ];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),other=p=>1-p;
 const dist=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*.57);
+const sailingX=TRI_HEIGHT*.57/(Math.sqrt(3)*SPAN);
+const travel=(g,a,b)=>trio(g)?Math.hypot((a.x-b.x)*sailingX,(a.y-b.y)*.57):dist(a,b);
 const valid=(x,len)=>Number.isInteger(x)&&x>=0&&x<len;
 const after=(g,seconds)=>(g.tick+seconds*5)/5;
 function rnd(g){g.rng=(Math.imul(g.rng,1664525)+1013904223)>>>0;return g.rng/4294967296}
@@ -58,20 +89,30 @@ function event(g,kind,p,msg,node=-1){
  g.log.push({id:++g.serial,t:g.t,kind,p,msg,node});
  if(g.log.length>16)g.log.shift();
 }
-function create(seed=1,ai=1,quick=false){
- let g={v:VERSION,quick:!!quick,seed:seed>>>0,rng:seed>>>0,tick:0,t:0,players:[team(0),team(1)],ships:[],ports:(quick?QUICK_PORTS:PORTS).map((_,i)=>({owner:i<2?i:-1,cap:0,by:-1,force:[0,0]})),
+function create(seed=1,ai=1,quick=false,size=2){
+ if(size!==2&&size!==3)throw Error('请选择双人或三人');
+ if(size===3)ai=-1;
+ let g={v:VERSION,quick:!!quick,seed:seed>>>0,rng:seed>>>0,tick:0,t:0,players:Array.from({length:size},(_,p)=>team(p)),ships:[],ports:[],
   ai,brain:{next:ai===0?10:4,style:seed%3,order:0},supply:{node:2+(seed%3),end:60},log:[],serial:0,end:null};
- for(let p of [0,1]){addShip(g,p);addShip(g,p);if(quick)g.players[p].build={i:0,full:36,left:36}}
+ g.ports=nodes(g).map((_,i)=>({owner:i<size?i:-1,cap:0,by:-1,force:Array(size).fill(0)}));
+ if(size===3)g.supply.node++;
+ for(let p=0;p<size;p++){
+  if(size===3)g.players[p].market=6+p;
+  addShip(g,p);addShip(g,p);if(quick)g.players[p].build={i:0,full:36,left:36}}
  if(quick){g.supply={node:-1,end:QUICK_TIME+1};g.brain.next=[9,5,3][ai]||0}
  event(g,'start',-1,'季风起航 · 先派一队占领据点');
  return g;
 }
-function count(g,p){return g.ports.slice(2,5).filter(n=>n.owner===p).length}
+function count(g,p){
+ const start=keyStart(g);let total=0;
+ for(let i=start;i<start+3;i++)if(g.ports[i].owner===p)total++;
+ return total
+}
 function mines(g,p){return g.ships.filter(s=>s.p===p)}
 function docked(g,p,node){return g.ships.filter(s=>s.p===p&&s.at===node&&s.back<=0)}
 function closest(g,p,target){
- let candidates=mines(g,p).filter(s=>s.back<=0&&s.at!==target&&s.at!==-1&&s.hp>=18&&g.ports[s.at].force[1-p]===0);
- candidates.sort((a,b)=>(g.quick?(a.at===p?-1:0)-(b.at===p?-1:0):0)||dist(a,nodes(g)[target])-dist(b,nodes(g)[target])||a.k-b.k);
+ let candidates=mines(g,p).filter(s=>s.back<=0&&s.at!==target&&s.at!==-1&&s.hp>=18&&!hostile(g.ports[s.at],p));
+ candidates.sort((a,b)=>(g.quick?(a.at===p?-1:0)-(b.at===p?-1:0):0)||travel(g,a,nodes(g)[target])-travel(g,b,nodes(g)[target])||a.k-b.k);
  return candidates.length?candidates[0].k:-1;
 }
 function price(g,p,i){return BUILDS[i]&&BUILDS[i].cost[g.players[p].b[i]]}
@@ -92,18 +133,20 @@ function canStudy(g,p){
  if(a.gold<z.gold||a.wood<z.wood)return '资源不足';
  return '';
 }
-function fireWave(g,p,counter=false){
- const a=g.players[p],target=g.players[1-p];
+function fireWave(g,p,counter=false,to=1-p){
+ if(!valid(to,g.players.length)||to===p||g.players[to].out)return '请选择仍在对战的对手';
+ const a=g.players[p],target=g.players[to];
  if(g.waveEnabled===false)return '本房间未开启造浪';
  if(!counter&&!Wave.charged(g,p))return '答对一道题可获得造浪';
  if(Wave.wait(g,p))return '造浪冷却中';
- if(Wave.left(g,1-p))return '对方仍在浪中';
+ if(Wave.left(g,to))return '对方仍在浪中';
  a.waveCharge=0;a.waveReady=g.t+Wave.COOLDOWN;
  target.waveUntil=g.t+Wave.DURATION;target.waveId=(target.waveId||0)+1;
+ if(trio(g)){a.waveTarget=to;a.casts=(a.casts||0)+1;target.waveBy=p}
  if(counter)g.brain.waveAt=0;
  else if(p===0&&g.ai>0&&!g.brain.waveAt)g.brain.waveAt=g.t+6;
  const slow=Math.round((1-Wave.FACTOR)*100);
- event(g,'wave',p,NAMES[p]+(counter?'反击造浪':'造浪')+' · 对方航速 −'+slow+'% '+Wave.DURATION+' 秒');
+ event(g,'wave',p,NAMES[p]+(counter?'反击造浪':'造浪')+' · '+(trio(g)?NAMES[to]:'对方')+'航速 −'+slow+'% '+Wave.DURATION+' 秒');
  return ''
 }
 // A shot stores a point on the chart, never a target ship. The last impact
@@ -122,11 +165,13 @@ function launch(g,p,x,y,counter=false){
 // Actions return errors instead of mutating the state on illegal commands.
 function issue(g,p,m){
  if(g.end)return '对局已结束';
- if(!valid(p,2)||!m||typeof m!=='object')return '无效指令';
+ if(!valid(p,g.players.length)||g.players[p].out||!m||typeof m!=='object')return '无效指令';
  const a=g.players[p];
  if(g.quick&&!['move','boost','wave','cannon','surrender'].includes(m.kind))return '快局由港口自动建设';
  switch(m.kind){
-  case 'wave':return fireWave(g,p);
+  case 'wave':
+   if(trio(g)&&(!valid(m.to,3)||Object.keys(m).length!==2))return '请选择造浪目标';
+   return fireWave(g,p,false,trio(g)?m.to:1-p);
   case 'cannon':{
    if(g.cannonEnabled===false)return '本房间未开启炮击';
    if(Object.keys(m).length!==3||!Cannon.validAim(m.x,m.y))return '请指定海图上的落点';
@@ -135,15 +180,16 @@ function issue(g,p,m){
    launch(g,p,m.x,m.y);return '';
   }
   case 'move':{
-   if(g.quick&&m.to===1-p)return '快局只争夺中间三座岛';
    if(!valid(m.to,nodes(g).length)||!(m.k===-1||valid(m.k,4)))return '请指定舰队和海岛';
+   if(g.quick&&m.to<g.players.length&&m.to!==p)return '快局只争夺中间三座岛';
+   if(g.players[m.to]?.out)return '这座主港已撤离';
    const k=m.k===-1?closest(g,p,m.to):m.k;
    const s=g.ships.find(f=>f.p===p&&f.k===k);
    if(!s)return '暂无空闲舰队，请手动选队改道';
    if(s.back>0)return '正在母港整备';
    if(s.dest===m.to)return s.at===m.to?'已驻守此处':'正在前往此处';
    s.dest=m.to;s.at=-1;s.face=nodes(g)[m.to].x>=s.x?1:-1;a.moves++;
-   event(g,'move',p,FLEET[k]+'驶向'+PORTS[m.to].name,m.to);return '';
+   event(g,'move',p,FLEET[k]+'驶向'+nodes(g)[m.to].name,m.to);return '';
   }
   case 'build':{
    if(!valid(m.i,BUILDS.length))return '无效建筑';
@@ -158,9 +204,9 @@ function issue(g,p,m){
   }
   case 'route':{
    if(!a.b[2])return '请先建造商会';
-   if(m.to!==5&&m.to!==6)return '请选择集市';
+   if(!valid(m.to,g.ports.length)||nodes(g)[m.to].type!=='market')return '请选择集市';
    if(m.to===a.market)return '正在使用这条商路';
-   a.market=m.to;a.trade=Math.max(0,a.trade-.15);event(g,'route',p,'商船改道至'+PORTS[m.to].name,m.to);return '';
+   a.market=m.to;a.trade=Math.max(0,a.trade-.15);event(g,'route',p,'商船改道至'+nodes(g)[m.to].name,m.to);return '';
   }
   case 'boost':{
    if(g.t<a.boostReady)return '顺风正在恢复';
@@ -168,7 +214,7 @@ function issue(g,p,m){
    for(const s of mines(g,p))if(!s.back)s.hp=Math.min(100,s.hp+18);
    event(g,'boost',p,'顺风 · 全队恢复士气并加速 '+(g.quick?10:14)+' 秒',p);return '';
   }
-  case 'surrender':finish(g,1-p,'对方撤离',-1);return '';
+  case 'surrender':withdraw(g,p);return '';
   default:return '无效指令';
  }
 }
@@ -188,7 +234,7 @@ function repair(g,s,dt){
 }
 // Only an authoritative question check calls this, never a network command.
 function challenge(g,p,slot,ok,skip=false){
- if(!valid(p,2)||(g.ai>=0&&p===1))return null;
+ if(!valid(p,g.players.length)||g.players[p].out||(g.ai>=0&&p===1))return null;
  const a=g.players[p];
  if(g.end||slot!==a.challenges||a.quizWait>0)return null;
  a.challenges++;
@@ -219,8 +265,8 @@ function challenge(g,p,slot,ok,skip=false){
 }
 function income(g,p,dt){
  const a=g.players[p],r=g.ports,plus=a.tech>=3?1.2:1;
- const gold=(1.12+Number(r[5].owner===p)+Number(r[6].owner===p))*plus;
- const wood=(.6+.8*a.b[1]+.8*Number(r[4].owner===p))*plus;
+ const keys=keyStart(g),gold=(1.12+r.slice(keys+3).filter(n=>n.owner===p).length)*plus;
+ const wood=(.6+.8*a.b[1]+.8*Number(r[keys+2].owner===p))*plus;
  a.income=[gold,wood];a.gold+=gold*dt;a.wood+=wood*dt;a.totalGold+=gold*dt;a.totalWood+=wood*dt;
  if(a.build&&(a.build.left-=dt)<1e-6){
   const i=a.build.i;a.build=null;a.b[i]++;
@@ -228,11 +274,11 @@ function income(g,p,dt){
   if(i===0)addShip(g,p);
   if(i===3&&!a.tech&&!a.res)issue(g,p,{kind:'research'});
  }
- if(a.res&&(a.res.left-=dt*(1+(r[3].owner===p?.25:0)+(a.b[3]>=2?.2:0)))<1e-6){
+ if(a.res&&(a.res.left-=dt*(1+(r[keys+1].owner===p?.25:0)+(a.b[3]>=2?.2:0)))<1e-6){
   event(g,'learn',p,TECH[a.tech].name+'研究完成',p);a.tech++;a.res=null;
  }
  if(a.b[2]){
-  a.block=r[a.market].owner===1-p;
+  a.block=blocked(g,p,a.market);
   if(a.block)a.trade=Math.max(0,a.trade-dt*.001);
   else if(a.delivered<500||g.t>=720)a.trade+=dt/(a.b[2]===2?83:105);
   else a.trade=Math.min(.99,a.trade+dt/(a.b[2]===2?83:105));
@@ -249,13 +295,13 @@ function sailDistance(g,s,dt){
  // g.t is the END of this interval. Include the interval ending at
  // waveUntil so a four-second wave slows exactly twenty movements.
  const wave=g.t<=a.waveUntil?Wave.FACTOR:1;
- return dt*(g.quick?.043:s.k%2===0?.029:.023)*(a.tech>=1?1.15:1)*(!g.quick&&g.ports[2].owner===s.p?1.18:1)*(g.t<a.boostUntil?1.7:1)*wave
+ return dt*(g.quick?.043:s.k%2===0?.029:.023)*(a.tech>=1?1.15:1)*(!g.quick&&g.ports[keyStart(g)].owner===s.p?1.18:1)*(g.t<a.boostUntil?1.7:1)*wave
 }
 function navigate(g,dt){
  for(const s of g.ships){
   if(s.back>0){repair(g,s,dt);continue}
   if(s.at<0){
-   const v=nodes(g)[s.dest],d=dist(s,v);
+   const v=nodes(g)[s.dest],d=travel(g,s,v);
    const step=sailDistance(g,s,dt);
    if(d<=step){s.at=s.dest;s.x=v.x;s.y=v.y}
    else{s.x+=(v.x-s.x)*step/d;s.y+=(v.y-s.y)*step/d}
@@ -273,24 +319,26 @@ function land(g,a){
  const {id,by,x,y}=a.shot;
  let hit=null,nearest=Infinity;
  for(const s of g.ships){
-  if(s.p!==1-by||s.back>0||s.at===-2||s.hp<=0)continue;
+  if(s.p===by||s.back>0||s.at===-2||s.hp<=0)continue;
   const d=dist(s,a.shot);
-  if(d<=Cannon.RADIUS+1e-12&&(d<nearest||d===nearest&&s.k<hit.k)){hit=s;nearest=d}
+  if(d<=Cannon.RADIUS+1e-12&&(d<nearest||d===nearest&&(s.k<hit.k||s.k===hit.k&&(s.p-by+3)%3<(hit.p-by+3)%3))){hit=s;nearest=d}
  }
  a.impact={id,by,at:g.t,x,y,k:hit?hit.k:-1,hitX:hit?hit.x:x,hitY:hit?hit.y:y};
+ if(trio(g))a.impact.victim=hit?hit.p:-1;
  a.shot=null;
  if(hit)retreat(g,hit,'被击沉');
- event(g,'impact',by,NAMES[by]+'炮击'+(hit?' · 击沉对方'+FLEET[hit.k]:'落空'))
+ event(g,'impact',by,NAMES[by]+'炮击'+(hit?' · 击沉'+(trio(g)?NAMES[hit.p]:'对方')+FLEET[hit.k]:'落空'))
 }
 function resolvePort(g,i,dt){
- const n=g.ports[i],fleets=[docked(g,0,i),docked(g,1,i)];
+ const n=g.ports[i],fleets=g.players.map((_,p)=>docked(g,p,i));
  const force=fleets.map((list,p)=>list.reduce((sum,s)=>sum+(s.k%2===1?1.24:1)*(g.t<g.players[p].boostUntil?1.14:1),0));
  n.force=force;
- for(let p=0;p<2;p++){
+ for(let p=0;p<g.players.length;p++){
   const a=g.players[p];
+  const opposition=force.reduce((sum,v,j)=>j===p?sum:sum+v,0);
   for(const s of fleets[p]){
-   if(force[1-p]>0){
-    const drain=force[1-p]*4.15/fleets[p].length*(a.tech>=2?.85:1)*(i===p?.67:1);
+   if(opposition>0){
+    const drain=opposition*4.15/fleets[p].length*(a.tech>=2?.85:1)*(i===p?.67:1);
     s.hp-=dt*drain;
     if(s.hp<=0)retreat(g,s,'士气耗尽')
    }else if(i===p||n.owner===p){
@@ -298,8 +346,21 @@ function resolvePort(g,i,dt){
    }
   }
  }
- const alone=force[0]&&!force[1]?0:force[1]&&!force[0]?1:-1;
- if(i<2){
+ const first=force.findIndex(v=>v>0);
+ const alone=first>=0&&!hostile(n,first)?first:-1;
+ if(i<g.players.length){
+  if(trio(g)){
+   if(g.quick)return;
+   // An uninterrupted siege belongs to one fleet at one harbour.
+   const attacker=alone>=0&&alone!==i&&!g.players[i].out&&g.t>600?alone:-1;
+   n.siege=attacker<0?0:Math.min(30,(n.siegeBy===attacker?n.siege:0)+dt);
+   n.siegeBy=attacker;
+   if(attacker>=0){
+    const a=g.players[attacker];a.siege=Math.max(a.siege,n.siege);
+    a.bestSiege=Math.max(a.siege,a.bestSiege)
+   }
+   return
+  }
   const atk=g.players[1-i];
   atk.siege=alone===1-i&&g.t>600?Math.min(30,atk.siege+dt):0;
   atk.bestSiege=Math.max(atk.siege,atk.bestSiege);return;
@@ -308,14 +369,14 @@ function resolvePort(g,i,dt){
   if(n.by!==alone){n.by=alone;n.cap=0}
   n.cap+=dt*(g.players[alone].tech>=4?1.4:1)*Math.min(1.65,force[alone])/(g.quick?n.owner<0?4.6:6.6:n.owner<0?7:10);
   if(n.cap>=1-1e-7){n.owner=alone;n.cap=0;n.by=-1;g.players[alone].captures++;
-   event(g,'capture',alone,NAMES[alone]+'占领'+PORTS[i].name,i)}
- }else if(alone===n.owner||alone===-1&&!force[0]&&!force[1]){
+   event(g,'capture',alone,NAMES[alone]+'占领'+nodes(g)[i].name,i)}
+ }else if(alone===n.owner||first<0){
   n.cap=Math.max(0,n.cap-dt/4);if(!n.cap)n.by=-1;
  }
 }
 function measures(g,p){
  const a=g.players[p];
- if(g.quick)return [0,a.hold*100/QUICK_GOAL,0,0];
+ if(g.quick)return [0,a.hold*100/goal(g),0,0];
  const r=a.res?1-clamp(a.res.left/a.res.full,0,1):0;
  const pad=a.b[5]?1:a.build&&a.build.i===5?1-a.build.left/a.build.full:0;
  return [a.bestSiege/30,a.hold/240,a.delivered/600,(a.tech+r+pad+a.launch/90)/7].map(n=>clamp(n*100,0,100));
@@ -325,12 +386,39 @@ function score(g,p){return g.quick?g.players[p].hold:weighted(measures(g,p))}
 function who(a){
  return [a.siege>=30-1e-7,a.hold>=240-1e-7,a.delivered>=600,a.launch>=90-1e-7].indexOf(true)
 }
+function withdraw(g,p){
+ if(!trio(g)){finish(g,1-p,'对方撤离',-1);return}
+ const a=g.players[p];a.out=true;a.shot=null;a.waveCharge=0;a.waveUntil=0;a.build=null;a.res=null;
+ g.ships=g.ships.filter(s=>s.p!==p);
+ for(const s of g.ships)if(s.dest===p){s.at=-1;s.dest=s.p;s.face=nodes(g)[s.p].x>=s.x?1:-1}
+ for(const n of g.ports){
+  if(n.owner===p)n.owner=-1;
+  if(n.by===p){n.by=-1;n.cap=0}
+  n.force[p]=0;
+  if(n.siegeBy===p||n===g.ports[p]){n.siegeBy=-1;n.siege=0}
+ }
+ event(g,'withdraw',p,NAMES[p]+'撤离了海域');
+ const active=rivals(g,p);
+ if(active.length===1)finish(g,active[0],'其余舰队已撤离',-1)
+}
 function finish(g,w,reason,route){
  if(g.end)return;
  for(const a of g.players)if(a.shot)a.shot=null;
- g.end={w,reason,route,score:[score(g,0),score(g,1)],parts:[measures(g,0),measures(g,1)],at:g.t};
+ g.end={w,reason,route,score:g.players.map((_,p)=>score(g,p)),parts:g.players.map((_,p)=>measures(g,p)),at:g.t};
 }
 function judge(g){
+ if(trio(g)){
+  const active=g.players.map((_,i)=>i).filter(i=>!g.players[i].out);
+  const complete=g.quick?[]:active.filter(p=>who(g.players[p])>=0);
+  if(!complete.length&&(g.quick?g.t<QUICK_TIME&&!active.some(p=>g.players[p].hold>=TRIO_GOAL-1e-7):g.t<END))return;
+  const high=Math.max(...active.map(i=>score(g,i)));
+  const top=complete.length?complete:active.filter(i=>Math.abs(score(g,i)-high)<1e-6);
+  const route=complete.length===1?who(g.players[top[0]]):g.quick?1:-1;
+  const reason=complete.length?(complete.length===1?METHODS[route]:'同时达成目标'):
+    g.quick?high>=TRIO_GOAL?'控岛积分达到 '+TRIO_GOAL:'时间到 · 比较控岛积分':'加时 · 强项加权';
+  finish(g,top.length===1?top[0]:-1,reason,route);
+  g.end.leaders=top;return
+ }
  if(g.quick){
   const a=g.players[0].hold,b=g.players[1].hold;
   if(g.t>=QUICK_TIME||Math.max(a,b)>=QUICK_GOAL-1e-7)
@@ -400,9 +488,9 @@ function quickStep(g){
   if(skill>0&&g.t>=a.boostReady&&friends.some(s=>s.hp<(skill===1?50:76)))issue(g,1,{kind:'boost'})
  }
  navigate(g,STEP);
- for(let i=0;i<5;i++)resolvePort(g,i,STEP);
- for(let p=0;p<2;p++){
-  const m=g.players[p];
+ for(let i=0;i<g.ports.length;i++)resolvePort(g,i,STEP);
+ for(let p=0;p<g.players.length;p++){
+  const m=g.players[p];if(m.out)continue;
   if(m.build&&(m.build.left-=STEP)<1e-6){
    m.build=null;m.b[0]=1;addShip(g,p);
    m.res={left:52,full:52};
@@ -411,19 +499,21 @@ function quickStep(g){
    m.tech++;m.res=m.tech===1?{left:54,full:54}:null;
    event(g,'learn',p,m.tech===1?'风帆升级 · 全队航速提升':'船体升级 · 全队更耐久',p)
   }
-  if(count(g,p)>=2)m.hold=Math.min(QUICK_GOAL,Math.round((m.hold+STEP)*5)/5);
+  if(trio(g))m.hold=Math.min(TRIO_GOAL,Math.round((m.hold+STEP*count(g,p))*5)/5);
+  else if(count(g,p)>=2)m.hold=Math.min(QUICK_GOAL,Math.round((m.hold+STEP)*5)/5);
  }
  judge(g)
 }
 function classicStep(g){
  if(g.ai>=0&&g.t>=g.brain.next)aiAct(g);
  navigate(g,STEP);
- for(let i=0;i<7;i++)resolvePort(g,i,STEP);
- for(let p=0;p<2;p++)income(g,p,STEP);
+ if(trio(g))for(const a of g.players)a.siege=0;
+ for(let i=0;i<g.ports.length;i++)resolvePort(g,i,STEP);
+ for(let p=0;p<g.players.length;p++)if(!g.players[p].out)income(g,p,STEP);
  if(g.t>=g.supply.end){
   const i=g.supply.node,p=g.ports[i].owner;
   if(p>=0){const a=g.players[p];a.gold+=55;a.wood+=35;a.flotsam++;event(g,'supply',p,NAMES[p]+'获物资 · 55 金币 / 35 木材',i)}
-  g.supply={node:2+((i-2+1+Math.floor(rnd(g)*2))%3),end:g.t+85};
+  g.supply={node:keyStart(g)+((i-keyStart(g)+1+Math.floor(rnd(g)*2))%3),end:g.t+85};
  }
  if(g.t===480)event(g,'phase',-1,'领土计时开启 · 同时控制两个据点');
  if(g.t===600)event(g,'phase',-1,'主港保护已结束，坚守 30 秒可获胜');
@@ -475,4 +565,4 @@ function step(g,rate=1){
     g.ships.some(s=>s.p===0&&s.at===-1&&!s.back))fireWave(g,1,true);
  if(!g.end&&g.ai>0&&g.cannonEnabled!==false&&(g.brain.dodgeAt||g.brain.cannonAt))botCannon(g)
 }
-module.exports={QUICK_TIME,QUICK_GOAL,QUICK_PORTS,nodes,STEP,NORMAL,END,EXTRA,VERSION,PORTS,NAMES,FLEET,ROUTES,METHODS,BUILDS,TECH,clamp,dist,create,issue,bonus,challenge,step,score,weighted,measures,judge,finish,canBuild,price,canStudy,aiAct,count,closest,mines,docked};
+module.exports={trio,TRIO_GOAL,TRIO_PORTS,TRIO_QUICK,goal,rivals,keyStart,hostile,blocked,besieger,siegeAt,travel,QUICK_TIME,QUICK_GOAL,QUICK_PORTS,nodes,STEP,NORMAL,END,EXTRA,VERSION,PORTS,NAMES,FLEET,ROUTES,METHODS,BUILDS,TECH,clamp,dist,create,issue,bonus,challenge,step,score,weighted,measures,judge,finish,canBuild,price,canStudy,aiAct,count,closest,mines,docked};

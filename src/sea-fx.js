@@ -8,13 +8,17 @@ const swell=require('./wave-ships');
 const {sin,cos,PI}=Math;
 const reduced=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
 const slot=s=>s.p*4+s.k;
-const disputed=n=>n.force[0]>0&&n.force[1]>0;
+const disputed=n=>{
+ let seen=false;
+ for(const power of n.force)if(power>0){if(seen)return true;seen=true}
+ return false
+};
 function drive(a,s){
  const g=a.sim,p=g.players[s.p];
  // Mirror navigate()'s speed bonuses. Compress the 1–8x clock separately
  // so a change of wind is still legible during fast-forward.
  const speed=(g.quick?1:s.k%2?23/29:1)*(p.tech>=1?1.15:1)*
-  (!g.quick&&g.ports[2].owner===s.p?1.18:1)*(p.boostUntil>g.t?1.7:1);
+  (!g.quick&&g.ports[g.players.length].owner===s.p?1.18:1)*(p.boostUntil>g.t?1.7:1);
  return clamp(.04+.77*(speed-.78)+(g.quick?.066:0)+.093*Math.log2(a.speed||1),.04,1)
 }
 function sample(a){

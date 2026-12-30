@@ -7,10 +7,11 @@ const ink='#061d30',gold='#ffde83',ivory='#fff9d8';
 // Keep the entire shot, including its distance ticks and blast rim, in the
 // simulation's chart. Never lock onto a ship or an old screen coordinate.
 function chart(a,b){
- if(!a.cam||!a.map)return {
-  screen:(x,y)=>({x:b.margin+x*b.inner,y:b.top+y*b.mh}),
-  point:(x,y)=>({x:(x-b.margin)/b.inner,y:(y-b.top)/b.mh})
- };
+ if(!a.cam||!a.map){
+  const top=b.top+(M.trio(a.sim)?.147*b.mh:0),height=b.mh*(M.trio(a.sim)?.734:1);
+  return {screen:(x,y)=>({x:b.margin+x*b.inner,y:top+y*height}),
+   point:(x,y)=>({x:(x-b.margin)/b.inner,y:(y-top)/height})}
+ }
  const p=M.nodes(a.sim),n=a.map.nodes,{project,sea}=a.cam;
  const dx=(n[1].x-n[0].x)/(p[1].x-p[0].x),dz=(n[4].z-n[2].z)/(p[4].y-p[2].y);
  const west=n[0].x-p[0].x*dx,north=n[2].z-p[2].y*dz;
@@ -18,7 +19,7 @@ function chart(a,b){
  // directions. Interpolate the offset to zero at the two markets and on
  // the centre latitude. Swapping the two pivots gives the exact inverse.
  function warp(x,y,inverse){
-  if(a.sim.quick||x<=p[5].x||x>=p[6].x)return x;
+  if(a.sim.quick||M.trio(a.sim)||x<=p[5].x||x>=p[6].x)return x;
   const i=y<p[3].y?2:4,v=p[i].x,t=clamp((y-p[3].y)/(p[i].y-p[3].y),0,1);
   const w=v+t*((n[i].x-west)/dx-v),from=inverse?w:v,to=inverse?v:w;
   const edge=x<from?p[5].x:p[6].x;
@@ -139,8 +140,8 @@ function draw(a,b){
  const home=M.nodes(g)[a.side],d=goal?M.dist(goal,home):0;
  // Navigation animates curved lanes around islands. Mark the current
  // simulation positions of moving ships without projecting their course.
- const color=sides[1-a.side];
- for(const {marker:pos,x,y} of ships){
+ for(const {marker:pos,x,y,s} of ships){
+  const color=sides[s.p];
   if(!pos)continue;
   if(Math.hypot(x-pos.x,y-pos.y)>15){
    u.line(x,y,pos.x,pos.y,ink,3);u.line(x,y,pos.x,pos.y,color,1.6)
@@ -162,7 +163,7 @@ function draw(a,b){
  u.rect(0,by-25,w,h-by+25,u.color(by-25,ht+40,'rgba(3,25,44,0)','rgba(4,23,38,.91)','#03182a'));
  u.shape(start-12,by+2,end-start+24,ht,9,'rgba(5,30,49,.94)','#7596a4');
  const dir=goal?(Math.round(Math.atan2(goal.x-home.x,(home.y-goal.y)*latitude)*360/TAU)+360)%360:0;
- const place=goal?.port!=null?M.PORTS[goal.port].name:'海面';
+ const place=goal?.port!=null?M.nodes(g)[goal.port].name:'海面';
  const summary=goal?place+'  ·  距港 '+(d*10).toFixed(1)+' 格'+(d?'  ·  方位 '+dir+'°':''):'点海图，预判敌舰 '+FLIGHT+' 秒后的位置';
  u.text(summary,mid,by+ht*.34,20*k,goal?gold:C.text,'center',true,limit);
  const hint=goal?'点海图可重选  ·  最多击沉圈内 1 艘敌舰':ships.some(v=>v.marker)?

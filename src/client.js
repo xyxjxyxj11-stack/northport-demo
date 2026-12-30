@@ -14,11 +14,12 @@ class Client{
   this.view='home';this.overlay='';this.side=0;this.sim=null;this.note=null;this.down=null;this.hover=null;
   this.hidden=false;this.last=Date.now();this.time=0;this.phase=0;this.acc=0;this.speed=1;this.tempo=[1,2,4,8];this.prevSave=0;
   this.net=new Link(this);this.netPlay=false;this.room='';this.pending='';this.offline=false;this.status=null;
-  this.selected=-1;this.mode='ai';this.wait={ready:[false,false],seats:[false,false]};this.pin='';this.answers=[];this.routeHints=[];
+  this.selected=-1;this.mode='ai';this.roomSize=Number(kit.players)===3?3:2;this.wait={ready:[false,false],seats:[false,false]};this.pin='';this.answers=[];this.routeHints=[];
   this.question=null;this.help=0;this.page=0;this.roundId='';this.latest=0;
   if(this.learn.saved&&this.learn.saved.sim?.v!==M.VERSION)this.learn.local(null);
   if(this.learn.session&&Date.now()-this.learn.session.at>3600*1000)this.learn.remote(null);
   this.lens=lens.lens();this.resize();kit.bind(this);kit.sound(this.pref.sound);this.invite(kit.join);
+  if(!kit.join&&kit.players&&kit.endpoint)this.prepare('friends');
   this.frame=()=>{this.run(Date.now());this.kit.raf(this.frame)};
   this.frame();
  }
@@ -66,11 +67,13 @@ class Client{
  byId(id){this.activate(this.ui.zones.find(z=>z.id===id))}
  focus(id){this.focused=id;this.dirty=true}
  key(k){
+  if(this.view==='battle'&&this.sim?.players[this.side]?.out)return false;
   if(k==='Escape'){
    if(this.overlay){if(this.overlay==='offline')return false;this.close()}
    else if(this.aim)this.cancelAim();
    else if(this.view==='battle')this.pop('pause');
-   else if(this.view==='prepare'||this.view==='journal'||this.view==='join')this.home();
+   else if(this.view==='prepare')this.leaveSettings();
+   else if(this.view==='journal'||this.view==='join')this.home();
    this.dirty=true;return true
   }
   if(this.view==='join'&&!this.overlay){
@@ -128,6 +131,9 @@ class Client{
  toggleSound(){this.pref.sound=!this.pref.sound;this.kit.sound(this.pref.sound);syncAudio(this);this.learn.profile()}
  invite(code){
   if(this.view!=='home'||!/^\d{6}$/.test(code||''))return;
+  if(this.learn.session?.room===code){
+   this.requested='friends';this.pop('ongoing');return
+  }
   this.pin=code;this.mode='join';this.view='prepare';this.overlay='';
  }
  toast(msg,type='normal',seconds=2.7){this.note={msg,type,until:this.time+seconds};this.dirty=true}
@@ -136,6 +142,7 @@ class Client{
  }
  pop(name){if(name==='pause')this.backup();if(name==='help')this.helpBack=this.overlay==='pause';this.overlay=name;this.note=null;this.down=null;this.dirty=true;if(name==='help')this.help=0;syncAudio(this)}
  close(){
+  if(this.overlay==='waveTarget'){this.pop(this.waveBack||'');return}
   if(this.overlay==='quit'||this.overlay==='help'&&this.view==='battle'&&this.helpBack){this.pop('pause');return}
   if(this.overlay==='quiz'&&this.question?.practice&&this.question?.back){this.pop(this.question.back);return}
   this.pop('')
@@ -152,6 +159,10 @@ class Client{
   if(this.learn.session){this.requested='play';this.pop('ongoing');return}
   if(this.learn.saved){this.startAI(true);return}
   this.mode='ai';this.startAI()
+ }
+ leaveSettings(){
+  if(this.mode==='room'&&this.room){this.mode='friends';this.view='room';return}
+  this.home()
  }
  config(){this.overlay='';this.mode='ai';this.view='prepare';this.pin=''}
  toggleUnit(id){
@@ -218,7 +229,8 @@ class Client{
    let answer=this.answers[j];this.addRecord(answer);
    if(this.question&&!this.question.practice&&this.question.slot===answer.slot&&this.question.q.id===answer.id)this.reveal(answer);
   }
-  if(this.sim.end)this.finish()
+  if(this.sim.end)this.finish();
+  else if(this.sim.players[this.side].out){this.selected=-1;this.aim=null;this.overlay='';this.question=null;this.lens.follow=null}
  }
  checkEvents(){
   for(const e of this.sim.log){
@@ -240,7 +252,7 @@ class Client{
   syncAudio(this);this.kit.sfx(victory?'win':'bell')
  }
  cmd(m,keep=false){
-  if(!this.sim||this.sim.end||this.offline||this.status?.paused)return;
+  if(!this.sim||this.sim.end||this.sim.players[this.side]?.out||this.offline||this.status?.paused)return;
   if(this.netPlay){if(!this.net.cmd(m)){this.toast('正在恢复通信');return}}
   else {const msg=M.issue(this.sim,this.side,m);if(msg){this.toast(msg);return}}
   if(!keep)this.overlay='';
@@ -280,26 +292,34 @@ class Client{
   else this.backup();
   return true
  }
- castWave(){
+ castWave(target){
   const g=this.sim,p=this.side,t=this.question;
   if(!g||this.view!=='battle'||g.end||this.aim||this.hidden||this.offline||this.pendingWave||this.status?.paused||this.pendingAnswer||this.pending)return;
-  if(this.overlay&&(this.overlay!=='quiz'||!t?.result?.ok||t.result.pick<0||t.practice||t.q.advanced))return;
+  if(this.overlay&&this.overlay!=='waveTarget'&&(this.overlay!=='quiz'||!t?.result?.ok||t.result.pick<0||t.practice||t.q.advanced))return;
   if(g.waveEnabled===false){this.toast('本局未开启造浪');return}
   if(!W.charged(g,p)){this.toast('答对蓄浪 · 摇晃对方屏幕，敌舰减速 40% 持续 4 秒');return}
   if(W.wait(g,p)){this.toast('已存 1 次 · '+Math.ceil(W.wait(g,p))+' 秒后可用');return}
-  if(!this.cmd({kind:'wave'}))return;
+  if(M.trio(g)){
+   const rivals=M.rivals(g,p);
+   if(target==null&&rivals.length===2){this.waveBack=this.overlay;this.pop('waveTarget');return}
+   if(target==null)target=rivals[0];
+   if(!rivals.includes(target)){this.close();return}
+   if(W.left(g,target)){this.toast('这支舰队仍在浪中');return}
+  }
+  if(!this.cmd(M.trio(g)?{kind:'wave',to:target}:{kind:'wave'}))return;
   this.note=null;this.down=null;
   if(this.netPlay)this.pendingWave=this.net.seq;
   else this.backup();
   return true
  }
  move(i){
-  if(this.sim.quick&&i===1-this.side){this.toast('争夺中间三座小岛就能赢');return}
+  if(this.sim.players[i]?.out){this.toast('这座港口已经撤离');return}
+  if(this.sim.quick&&i<this.sim.players.length&&i!==this.side){this.toast('争夺中间三座小岛就能赢');return}
   if(this.selected===-1&&i===this.side){if(this.sim.quick)this.toast('先选一艘船，再点主港让它返航');else this.pop('build');return}
   const k=this.selected===-1?M.closest(this.sim,this.side,i):this.selected;
   if(k<0){this.toast('暂无空闲舰队，先点下方队伍可手动改道');return}
   this.cmd({kind:'move',k:this.selected,to:i});
-  if(!this.note){this.lens.lastPort=i;this.lens.lastShip=k;this.toast(M.FLEET[k]+'  →  '+M.PORTS[i].name,'good',1.45)}
+  if(!this.note){this.lens.lastPort=i;this.lens.lastShip=k;this.toast(M.FLEET[k]+'  →  '+M.nodes(this.sim)[i].name,'good',1.45)}
  }
  select(k){
   const s=this.sim.ships.find(t=>t.k===k&&t.p===this.side);

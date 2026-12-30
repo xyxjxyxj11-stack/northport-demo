@@ -1,6 +1,7 @@
 'use strict';
 const {C,clamp}=require('./paint');
-const {charged,wait,left,COOLDOWN,DURATION,FACTOR}=require('./wave');
+const {NAMES}=require('./sim');
+const {opponent,charged,wait,left,COOLDOWN,DURATION,FACTOR}=require('./wave');
 
 const slow=Math.round((1-FACTOR)*100)+'%';
 const effect='敌舰减速 '+slow+' · '+DURATION+' 秒';
@@ -26,7 +27,7 @@ function waveButton(a,x,y,w,h,quiz=false){
  else if(quiz){
   title=ready?'立即造浪':'造浪 · '+seconds+' 秒';
   detail=effect
- }else if(ready)detail='可用 1 次';
+ }else if(ready)detail=g.players.length===3?'选择对手':'可用 1 次';
  else if(cd){
   detail='冷却 '+seconds+' 秒';
   if(stored)detail=w>=140?'已存 · '+detail:'已存 · '+seconds+'秒'
@@ -51,7 +52,7 @@ function waveButton(a,x,y,w,h,quiz=false){
 }
 // Reserve the middle of the existing hint line for fleet orders and notices.
 function waveFeedback(a,margin,cy,h){
- const u=a.ui,g=a.sim,p=a.side,mine=left(g,p),theirs=left(g,1-p);
+ const u=a.ui,g=a.sim,p=a.side,mine=left(g,p),target=opponent(g,p),theirs=left(g,target);
  if(!mine&&!theirs)return u.w-2*margin;
  // Leave space for both the horizontal jolt and the foam at the screen edge.
  margin=Math.max(margin,72);
@@ -62,7 +63,7 @@ function waveFeedback(a,margin,cy,h){
   if(!remaining)continue;
   const x=j?u.w-margin-w:margin,col=j?C.aqua:'#ffbb97';
   u.round(x,cy-h/2,w,h,h/2,j?'#073b47':'#52292b',col,1.2);
-  u.text((j?'对方':'我方')+'减速 '+slow+' · '+Math.ceil(remaining)+'秒',x+w/2,cy,16.5*scale,col,'center',true,w-16)
+  u.text((j?(g.players.length===3?NAMES[target]:'对方'):'我方')+'减速 '+slow+' · '+Math.ceil(remaining)+'秒',x+w/2,cy,16.5*scale,col,'center',true,w-16)
  }
  return span-2*(w+9)
 }

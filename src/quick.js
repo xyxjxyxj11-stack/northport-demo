@@ -22,8 +22,16 @@ function message(a){
  const ship=mine.find(s=>s.k===a.selected);
  if(ship){
   if(ship.back)return [team(ship.k)+'整备中，改选其他队',C.gold];
-  if(ship.at<0)return [team(ship.k)+' → '+M.PORTS[ship.dest].name+'   ·   点其他岛改道',C.gold];
+  if(ship.at<0)return [team(ship.k)+' → '+M.nodes(g)[ship.dest].name+'   ·   点其他岛改道',C.gold];
   return [team(ship.k)+'已选中   ·   点岛派船',C.gold]
+ }
+ if(M.trio(g)){
+  const held=M.count(g,p),rivals=M.rivals(g,p).sort((i,j)=>g.players[j].hold-g.players[i].hold);
+  if(!m.moves)return [M.NAMES[p]+'出航  ·  每岛每秒 1 分，先到 '+M.TRIO_GOAL+' 分获胜',C.gold];
+  const leader=rivals[0];
+  if(leader!=null&&g.players[leader].hold>=150&&g.players[leader].hold>m.hold)return [M.NAMES[leader]+'接近终点 · 争夺对方的岛屿',C.orange];
+  if(!held)return ['选择舰队，再点一座岛抢占积分',C.gold];
+  return ['每秒 +'+held+' 分  ·  还差 '+Math.ceil(M.TRIO_GOAL-m.hold)+' 分',C.mint]
  }
  const me=progress(g,p),op=progress(g,1-p);
  const last=a.indicators[a.indicators.length-1];
@@ -49,6 +57,22 @@ function scoreboard(a,b,scale){
  u.roundBtn('pause',a.netPlay?'more':'pause',left+offset,sy,27,()=>a.pop('pause'),a.netPlay?'菜单':'暂停');
  u.roundBtn('help','help',right-offset,sy,27,()=>a.pop('help'),'快局玩法');
  u.shape(cx-width/2,sy-32,width,65,14,u.color(sy-32,65,'#153e57','#062137'),'#c5b782',1.35);
+ if(M.trio(g)){
+  const timer=106,span=(width-timer-28)/3;
+  const x0=cx-width/2+12;
+  u.text(clock(M.QUICK_TIME-g.t),x0+timer/2-5,sy-9,23,C.text);
+  u.text('目标 '+M.TRIO_GOAL+' 分',x0+timer/2-5,sy+15,14,C.soft);
+  g.players.forEach((m,i)=>{
+   const x=x0+timer+span*i+7,len=span-17,col=sides[i],mine=i===a.side;
+   u.line(x-8,sy-19,x-8,sy+20,'#355870');
+   u.text((mine?'我 · ':'')+M.NAMES[i],x,sy-10,17*scale,col,'left',true,len*.53);
+   // Make a sub-second lead visible as the race is decided.
+   const score=g.t>=M.QUICK_TIME-15||m.hold>=M.TRIO_GOAL-15?m.hold.toFixed(1):Math.floor(m.hold);
+   u.text(m.out?'已撤离':score+' 分',x+len,sy-10,17*scale,m.out?C.soft:C.text,'right',true,len*.45);
+   u.bar(x,sy+9,len,10,m.hold/M.TRIO_GOAL,col,'#031a2e')
+  });
+  return
+ }
  u.text(clock(M.QUICK_TIME-g.t),cx,sy-9,25,C.text);
  u.text('剩余时间',cx,sy+15,14*scale,C.soft);
  for(let j=0;j<2;j++){
@@ -63,11 +87,11 @@ function scoreboard(a,b,scale){
 }
 function shipLabel(g,ship){
  if(ship.back)return '整备 '+Math.ceil(ship.back)+' 秒';
- if(ship.at<0)return '→ '+M.PORTS[ship.dest].name;
+ if(ship.at<0)return '→ '+M.nodes(g)[ship.dest].name;
  if(ship.at===ship.p)return '待命';
  const n=g.ports[ship.at];
- const state=n.force[1-ship.p]?'争夺':n.owner===ship.p?'驻守':'占领';
- return state+' '+M.PORTS[ship.at].name
+ const state=M.hostile(n,ship.p)?'争夺':n.owner===ship.p?'驻守':'占领';
+ return state+' '+M.nodes(g)[ship.at].name
 }
 function fleetCard(a,k,x,y,w,h,scale){
  const u=a.ui,g=a.sim,p=a.side,m=g.players[p],ship=g.ships.find(s=>s.p===p&&s.k===k);
@@ -129,4 +153,4 @@ function quickHud(a,b){
   u.round(dot-35,y-11,70,24,12,'#943c23','#ffe8b1',1.4);u.text(m.streak+' 连对',dot,y+1,14,C.text)
  }
 }
-module.exports={quickHud,progress,message,shipLabel};
+module.exports={quickHud,scoreboard,progress,message,shipLabel};

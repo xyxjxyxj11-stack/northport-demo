@@ -1,6 +1,7 @@
 'use strict';
 // Mono one-shots. Mix the layers into one reusable buffer per cue so
 // individual chain links, droplets and hull knocks never cost extra voices.
+const Wave=require('./wave');
 const RATE=22050,TAU=2*Math.PI,QUIET=.4;
 const length={anchor:.79,wake:.68,gust:.56,impact:.43,surge:.58,breaker:.66,
  cannon:.68,incoming:.46,sinking:.78,splash:.62};
@@ -280,7 +281,7 @@ function cannonAudio(a,prev,silent){
  const g=a.sim;
  if(g.cannonEnabled===false)return false;
  let fire=false,warning=false,sink=false,splash=false;
- for(let i=0;i<2;i++){
+ for(let i=0;i<g.players.length;i++){
   const {shot,impact}=g.players[i];
   if(impact&&impact.by===i&&impact.id>prev.landed[i]&&impact.at<=g.t){
    prev.landed[i]=impact.id;
@@ -316,13 +317,13 @@ function syncAudio(a,fresh=false){
   if(a.seaSound){a.seaSound=null;if(!held)a.kit.clearSea?.()}
   return
  }
- const side=a.side,mine=g.players[side],other=g.players[1-side];
+ const side=a.side,mine=g.players[side],other=g.players[Wave.opponent(g,side)];
  let prev=a.seaSound;
  const sameRound=prev&&prev.side===side&&prev.round===a.roundId;
  if(!sameRound||fresh){
   if(prev&&!prev.silent&&!held)a.kit.clearSea?.();
   // A reconnect may first deliver a pre-cast frame of the same round.
-  if(!sameRound||!a.netPlay)prev=a.seaSound={side,round:a.roundId,fired:[0,0],landed:[0,0]};
+  if(!sameRound||!a.netPlay)prev=a.seaSound={side,round:a.roundId,fired:g.players.map(()=>0),landed:g.players.map(()=>0)};
   prev.silent=true
  }
  // A network seat can be restored before its first authoritative frame.
@@ -333,9 +334,9 @@ function syncAudio(a,fresh=false){
  }
  // Each counter belongs to the struck side. Never let an old frame rewind
  // either counter, even if several accepted commands share a simulation tick.
- const hits=mine.waveId||0,sent=other.waveId||0,until=mine.boostUntil;
+ const hits=mine.waveId||0,sent=Wave.sent(g,side),until=mine.boostUntil;
  if(g.tick<prev.tick||g.serial<prev.serial||hits<prev.hits||sent<prev.sent)return;
- const hit=hits>prev.hits&&mine.waveUntil>g.t,cast=sent>prev.sent&&other.waveUntil>g.t;
+ const hit=hits>prev.hits&&mine.waveUntil>g.t,cast=sent>prev.sent&&other?.waveUntil>g.t;
  prev.tick=g.tick;prev.serial=g.serial;prev.hits=hits;prev.sent=sent;
  if(!silent)a.kit.quietWaves?.(a.overlay==='quiz');
  const cannon=cannonAudio(a,prev,silent||prev.silent);
@@ -348,7 +349,7 @@ function syncAudio(a,fresh=false){
  }
  for(let i=0;i<g.ports.length;i++){
   const f=g.ports[i].force;
-  if(f[0]>0&&f[1]>0)contest|=1<<i
+  if(f[0]>0&&f[1]>0||f[2]>0&&(f[0]>0||f[1]>0))contest|=1<<i
  }
  if(prev.silent){
   Object.assign(prev,{silent:false,docked,moving,contest,until,next:a.time+1.9});return

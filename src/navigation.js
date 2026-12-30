@@ -5,6 +5,18 @@ const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
 function berth(s,i,nodes,ships){
  const at=nodes[i],group=ships.filter(v=>v.p===s.p&&!v.back&&v.dest===i);
  const offset=group.findIndex(v=>v.k===s.k)-(group.length-1)*.5;
+ if(nodes.length===6||nodes.length===9){
+  // Separate mooring arcs keep three teams readable on the same coast.
+  // Split the southern home into port and starboard berths: a northern
+  // mooring would hide its entire fleet behind the two main towers.
+  if(i===2&&s.p===2){
+   const j=group.findIndex(v=>v.k===s.k),a=(j<2?-.17:.48),r=at.r+.51;
+   return {x:at.x+(j%2?1:-1)*Math.cos(a)*r,z:at.z+Math.sin(a)*r}
+  }
+  const heading=[-2.55,-.59,Math.PI/2][s.p]+(i===s.p?Math.PI:0);
+  const angle=heading+offset*(i===s.p?.586:.423),d=at.r+.46;
+  return {x:at.x+Math.cos(angle)*d,z:at.z+Math.sin(angle)*d}
+ }
  const dir=i===0?1:i===1?-1:s.p===0?-1:1;
  const angle=offset*(i<2?.761:.816),d=at.r+.47;
  return {x:at.x+dir*Math.cos(angle)*d,z:at.z+Math.sin(angle)*d-(i<2?.076:0)}
@@ -70,8 +82,8 @@ function visualShips(a,nodes){
   const id=s.p*4+s.k;
   if(s.back>0){delete memo[id];continue}
   const old=memo[id],isMoving=s.at<0,target=berth(s,s.dest,nodes,g.ships);
-  const d=M.dist(s,ports[s.dest]);
-  let yaw=s.p===0?-.33:Math.PI+.33,pos=target,path,t=1,left=0;
+  const d=M.travel(g,s,ports[s.dest]);
+  let yaw=s.p===0?-.33:s.p===2?Math.PI*.5:Math.PI+.33,pos=target,path,t=1,left=0;
   if(isMoving){
    if(old?.path&&old.dest===s.dest&&distance(old.target,target)<.08){path=old.path;left=old.left}
    else{
@@ -88,7 +100,7 @@ function visualShips(a,nodes){
    pos=legalWater(mix(old.pos,target,1-Math.exp(-dt*7)),nodes)
   }
   if(old)yaw=interpolateAngle(old.yaw,yaw,1-Math.exp(-dt*5.7));
-  const ship={s,pos,yaw,target,path,t,left,dest:s.dest,scale:(g.quick?.356:.293)*(s.k%2===1?1.112:.949)};
+  const ship={s,pos,yaw,target,path,t,left,dest:s.dest,scale:(g.quick?.356:.293)*(M.trio(g)?.911:1)*(s.k%2===1?1.112:.949)};
   memo[id]=ship;result.push(ship)
  }
  return result

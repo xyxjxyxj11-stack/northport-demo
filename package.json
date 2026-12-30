@@ -1,6 +1,6 @@
 {
   "name": "northport-ial",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "private": true,
   "engines": {
     "node": ">=20"
@@ -12,6 +12,7 @@
     "package": "node tools/build.js && node tools/package.cjs",
     "runtime": "node tools/build.js && node tools/package.cjs --runtime",
     "test:browser": "node tools/flow.cjs && node tools/expansion.cjs && node tools/online.cjs && node tools/wx-check.cjs",
+    "test:friends": "node tools/trio.cjs && node tools/friends-check.cjs --offline",
     "test:play": "node tools/playthrough.cjs",
     "test:3d": "node tools/scene-check.cjs && node tools/dynamic-check.cjs",
     "test": "node --test tests/*.test.js"

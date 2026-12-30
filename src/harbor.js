@@ -48,7 +48,7 @@ function build(a){
 }
 function tech(a){
  const u=a.ui,g=a.sim,m=g.players[a.side];
- const rate=1+(m.b[3]===2?.2:0)+(g.ports[3].owner===a.side?.25:0);
+ const rate=1+(m.b[3]===2?.2:0)+(g.ports[M.keyStart(g)+1].owner===a.side?.25:0);
  const {x,y,w,h,top,bottom}=u.frame('星港科研','研究院建成后自动启动第一项。此后逐项开启研究。',810,534,()=>a.close());
  stock(u,m,x+w-259,y+37);
  const x0=x+31,d=(h-198)/5;
@@ -86,21 +86,22 @@ function trade(a){
  const u=a.ui,g=a.sim,p=a.side,m=g.players[p],market=m.b[2];
  const {x,y,w,h,top,cx,bottom}=u.frame('海上商路','商船往返自动交货，每趟送达 100 单位货物，并赚取 85 金币。',790,503,()=>a.close());
  u.text('交货进度   '+m.delivered+' / 600',x+w-85,y+37,18,C.gold,'right');
- const bw=(w-77)/2;
- for(let i=0;i<2;i++){
-  const id=5+i,tx=x+31+i*(bw+15),xx=tx+bw/2;
-  const n=g.ports[id],open=n.owner!==1-p,on=id===m.market;
+ const count=g.players.length,bw=(w-62-15*(count-1))/count;
+ for(let i=0;i<count;i++){
+  const id=M.keyStart(g)+3+i,tx=x+31+i*(bw+15),xx=tx+bw/2;
+  const n=g.ports[id],open=!M.blocked(g,p,id),on=id===m.market;
   u.round(tx,top,bw,201,11,on?'#1b455f':'#0b243a',on?C.gold:'#487287',on?1.5:1);
-  if(!u.model('isle'+id,tx+62,top+64,115))u.sprite('isles',5,tx+62,top+64,105,105);
-  u.text(M.PORTS[id].name,tx+126,top+42,23,C.text,'left');
-  u.text(n.owner<0?'中立 · 通航':open?'我方控制 · 通航':'对方封锁',tx+126,top+78,16,open?C.mint:C.orange,'left');
-  u.button('route'+id,on?(market?'当前航线':'默认航线'):'改道至'+M.PORTS[id].name,xx-bw/2+17,top+129,bw-34,51,()=>{
+  const narrow=count===3,offset=narrow?92:126,z=narrow?82:115,iconX=tx+(narrow?46:62);
+  if(!u.model('isle'+(5+i%2),iconX,top+64,z))u.sprite('isles',5,iconX,top+64,z,z);
+  u.text(M.nodes(g)[id].name,tx+offset,top+42,23,C.text,'left');
+  u.text(n.owner<0?'中立 · 通航':open?'我方控制 · 通航':M.NAMES[n.owner]+'封锁',tx+offset,top+78,16,open?C.mint:C.orange,'left',true,bw-offset-6);
+  u.button('route'+id,on?(market?'当前航线':'默认航线'):'改道至'+M.nodes(g)[id].name,xx-bw/2+17,top+129,bw-34,51,()=>{
    if(on&&market){a.close();return}
    if(!market){a.toast('建造商会后即可改道');return}
    a.cmd({kind:'route',to:id})
   },{on:on,muted:!market,size:18})
  }
- const blocked=g.ports[m.market].owner===1-p;
+ const blocked=M.blocked(g,p,m.market);
  const last=m.delivered===500&&g.t<720&&m.trade>=.989;
  const msg=!market?'建造商会后，商船自动出发':blocked?'航线受阻，派队夺回集市或改道':last?'末批将于开局 12 分钟后交货':'本批预计 '+Math.ceil((1-m.trade)*(market===2?83:105))+' 秒后抵达';
  u.text(msg,x+32,top+232,17,blocked?C.orange:C.text,'left');
@@ -113,7 +114,8 @@ function progress(a){
  const u=a.ui,g=a.sim,p=a.side;
  const {x,y,w,h,top,bottom}=u.frame('战况与胜利条件','满足任一条件立即获胜。15 分钟未决出胜负，加时 3 分钟。',890,539,()=>a.close());
  u.text('已过  '+clock(Math.floor(g.t)),x+w-83,y+36,17,C.aqua,'right');
- const rec=[M.measures(g,p),M.measures(g,1-p)],me=g.players[p];
+ const order=[p,...g.players.map((_,j)=>j).filter(j=>j!==p)];
+ const rec=order.map(i=>M.measures(g,i)),me=g.players[p];
  const detail=[
   '10 分钟后，单独驻守敌港 30 秒',
   '8 分钟后，控制至少两座核心岛累计 4 分钟',
@@ -122,21 +124,23 @@ function progress(a){
  ];
  const vals=['当前 '+Math.floor(me.siege)+'s',Math.floor(me.hold)+' / 240s',me.delivered+' / 600',me.tech+' 项 · '+Math.floor(me.launch)+'s'];
  const l=x+27,r=x+w-30,d=(h-215)/4;
- u.text('我方 '+M.score(g,p).toFixed(1),r-211,top+9,17,sides[p],'left');
- u.text('对方 '+M.score(g,1-p).toFixed(1),r,top+9,17,sides[1-p],'right');
+ order.forEach((i,j)=>{
+  const offset=(order.length-1-j)*(order.length===3?108:157);
+  u.text((i===p?'我方':M.NAMES[i])+' '+(g.players[i].out?'已撤':M.score(g,i).toFixed(1)),r-offset,top+9,16,sides[i],'right',true,103)
+ });
  for(let i=0;i<4;i++){
   const cy=top+29+(i+.5)*d;
   u.round(l,cy-d/2,w-56,d-6,8,'#0b253f');
   u.text(M.ROUTES[i],l+16,cy-3,19,C.gold,'left');
   u.text(detail[i],l+86,cy-13,16.4,C.text,'left',false,w-476);
   u.text(vals[i],l+86,cy+11,15,C.soft,'left');
-  for(let j=0;j<2;j++){
-   let v=rec[j][i],yy=cy-12+18*j;
-   u.bar(r-281,yy-4,208,9,v/100,sides[j?1-p:p]);
-   u.text(v.toFixed(1)+'%',r-12,yy,14,sides[j?1-p:p],'right')
+  for(let j=0;j<order.length;j++){
+   let v=rec[j][i],yy=cy-3+(j-(order.length-1)/2)*17;
+   u.bar(r-281,yy-4,208,9,v/100,sides[order[j]]);
+   u.text(v.toFixed(1)+'%',r-12,yy,14,sides[order[j]],'right')
   }
  }
- u.text('加时结束后，双方各自按四项进度从高到低加权 40%、30%、20%、10%。同分为平局。',l+4,bottom-33,15,C.soft,'left',false,w-65);
+ u.text('加时结束后，各方按四项进度从高到低加权 40%、30%、20%、10%。同分为平局。',l+4,bottom-33,15,C.soft,'left',false,w-65);
  u.text('主港评分取最长连续驻守时间。答题本身不加评分。',l+4,bottom-8,15,C.soft,'left',false);
 }
 module.exports={build,tech,trade,progress};

@@ -9,6 +9,9 @@ if(preview){preview.image=new Image();preview.image.src=preview.qr}
 let offsetY=0;
 const params=new URLSearchParams(location.search);
 const guest=params.get('guest')==='1';
+const http=/^https?:$/.test(location.protocol),peer=!!preview&&http;
+const players=Number(params.get('players'));
+let wire;
 let reset=null,game=null,latest=null,wasShaking=false;
 const src=n=>images[n]||'assets/'+n;
 const audio=audioKit(()=>{
@@ -36,9 +39,12 @@ const kit={canvas,wx:false,preview,
  save(key,obj){const storage=guest||key==='np.room.v2'?sessionStorage:localStorage;if(obj==null)storage.removeItem(key);else storage.setItem(key,JSON.stringify(obj))},
  raf:fn=>requestAnimationFrame(fn),
  ...audio,
- endpoint:!preview&&/^https?:$/.test(location.protocol)?location.origin.replace(/^http/,'ws')+'/match':'',
- join:preview?'':params.get('join')||'',
- socket(url,events){
+ peer,players:players===2||players===3?players:0,
+ endpoint:peer?'direct':http?location.origin.replace(/^http/,'ws')+'/match':'',
+ join:http?params.get('join')||'':'',
+ retryPair(){wire?.retry?.()},
+ socket(url,events,options){
+  if(peer)return wire=require('./peer-room').connectRoom(events,options);
   let ws=new WebSocket(url);
   ws.onopen=events.open;ws.onclose=events.close;ws.onerror=()=>{};
   ws.onmessage=e=>{try{let m=JSON.parse(e.data);if(m.type==='heartbeat'&&ws.readyState===1)ws.send('{"type":"ping"}');else events.message(m)}catch(e){console.warn('同步消息无效',e)}};
@@ -51,6 +57,16 @@ const kit={canvas,wx:false,preview,
  },
  async getShare(code,cb){
   if(location.protocol==='file:')return;
+  if(peer){
+   const img=document.createElement('canvas'),link=kit.link(code);
+   const connection=wire;
+   const info={link,img,peer:true,get local(){return !connection?.online},get lan(){return !!img.width&&!this.local}};
+   try{
+    await require('qrcode').toCanvas(img,link,{margin:4,width:504,errorCorrectionLevel:'M',color:{dark:'#08263b',light:'#FFFFFF'}})
+   }catch{img.width=0}
+   if(connection===wire)cb(info);
+   return
+  }
   try{let r=await fetch('/invite/'+code);if(!r.ok)return;let {link,qr,lan}=await r.json();let a=new Image();a.onload=()=>cb({img:a,link,lan});a.src=qr}catch(_){}
  },
  newtab(code){window.open(kit.link(code)+'&guest=1','_blank','noopener')},
@@ -115,10 +131,25 @@ const kit={canvas,wx:false,preview,
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   window.addEventListener('resize',()=>{clearTimeout(reset);reset=setTimeout(()=>{a.resize();a.paint()},0)});
   window.addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey)return;unlock();if(a.key(e.key))e.preventDefault()});
-  document.addEventListener('visibilitychange',()=>a.visible(!document.hidden));
+  // requestAnimationFrame stops in background tabs. A short trip to a chat
+  // app to share the invite should not consume the guest's protection time.
+  let keepAlive;
+  document.addEventListener('visibilitychange',()=>{
+   a.visible(!document.hidden);
+   clearInterval(keepAlive);
+   if(document.hidden&&!a.net.closed)keepAlive=setInterval(()=>{
+    if(a.net.closed||!document.hidden){clearInterval(keepAlive);return}
+    if(a.net.connected)a.net.send({type:'ping'})
+   },2500)
+  });
   window.addEventListener('pagehide',()=>a.visible(false));
   window.addEventListener('pageshow',()=>a.visible(!document.hidden));
-  window.addEventListener('beforeunload',()=>a.backup());
+  window.addEventListener('beforeunload',event=>{
+   a.backup();
+   if(peer&&a.room&&a.side===0&&!a.net.closed&&(!a.sim||!a.sim.end)&&a.wait.seats.some((active,i)=>i>0&&active)){
+    event.preventDefault();event.returnValue=''
+   }
+  });
   document.querySelector('#loading').remove();
  }
 };

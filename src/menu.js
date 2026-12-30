@@ -88,7 +88,7 @@ function home(a){
  u.sprite('ships',1,x+bh*.63,y+bh*.45,bh*.88,bh*.88);
  const preview=a.kit.preview;
  const second=y+bh+16*scale;
- u.button(preview?'shareDemo':'friends',preview?'分享试玩':a.learn.session?'返回好友房间':'好友约战',x,second,btnW,63*scale,()=>preview?a.pop('shareDemo'):a.prepare('friends'),{size:22.5*scale,icon:10,iconScale:.76,arrow:true,centered:true,edge:'#96bacb'});
+ u.button('friends',a.learn.session?'返回好友房间':'好友约战  ·  2–3 人',x,second,btnW,63*scale,()=>a.prepare('friends'),{size:22.5*scale,icon:10,iconScale:.76,arrow:true,centered:true,edge:'#96bacb'});
  const jy=second+81*scale;
  const mini=(id,title,xx,icon,fn)=>{
   const span=(btnW-12*scale)/2;
@@ -100,6 +100,10 @@ function home(a){
  mini('settings','选科设置',x,11,()=>a.config());
  mini('journal','学习日志',cx+6*scale,8,()=>{a.view='journal';a.page=0});
  topActions(a);
+ if(preview){
+  const right=w-a.safe-a.extra-154-(u.live?151:0);
+  u.button('shareDemo','分享试玩',right-124,a.top+20,124,46,()=>a.pop('shareDemo'),{size:16,sym:'copy'})
+ }
  if(u.live)sunlight(a);
  const mode=a.renderer&&!a.renderer.lost&&!a.disable3d?'3D':'轻量海图';
  u.text('Edexcel IAL    /    '+mode+'    /    v'+version,25+a.safe,h-a.bottom-26,14,'#c1dbdf','left',true);
@@ -167,7 +171,7 @@ function unitPanel(a,x,y,w,h,review=false){
 function prepare(a){
  background(a);
  const u=a.ui,{x,y,w,h,end,bottom}=pane(a,1030,549),side=w*.409,lw=w-side-59;
- const mood=a.mode==='ai',join=a.mode==='join';
+ const mood=a.mode==='ai',join=a.mode==='join',inRoom=a.mode==='room';
  u.text('选择学科与单元',x+28,y+38,25,C.gold,'left');
  u.text('左侧切换学科。全选时点一个单元即可单练，再点可多选。',x+28,y+75,15.3,C.soft,'left',false,lw);
  u.button('all','全选',x+lw-53,y+17,78,40,()=>a.toggleUnit('all'),{size:16,on:a.pref.units.length===B.ALL.length});
@@ -177,16 +181,16 @@ function prepare(a){
  u.text(a.pref.units.reduce((count,id)=>count+B.UNITS[id].normal.length+B.UNITS[id].advanced.length,0)+' 道练习题',x+lw+21,bottom-38,15,C.soft,'right');
  const left=end-side,mid=left+side/2-10,bw=side-56,bx=mid-bw/2;
  u.line(left-6,y+24,left-6,bottom-24,'#466980');
- u.roundBtn('close','x',end-35,y+35,19,()=>a.home(),'返回主菜单');
+ u.roundBtn('close','x',end-35,y+35,19,()=>a.leaveSettings(),inRoom?'返回房间':'返回主菜单');
  const id=a.subject??B.UNITS[a.pref.units[0]].subject;
  const size=Math.min(161,h-362),yy=y+size+36;
  const mixed=n===B.ALL.length&&a.subject==null;
  const mini=mixed?(mood?'isle0':'airship'):'subject'+id;
  if(!u.exhibitAt(mini,mid,y+size*.5+21,size))u.sprite('isles',mood?0:4,mid,y+size*.5+12,size*.83);
- const mode=mood?'人机对战':join?'接受好友邀请':'好友约战 · 1v1';
+ const mode=mood?'人机对战':inRoom?'我的答题范围':join?'接受好友邀请':a.roomSize===3?'好友约战 · 三人':'好友约战 · 双人';
  const specific=a.pref.units.every(v=>B.UNITS[v].subject===id);
  u.text(mode+(u.live&&!mixed&&specific?'  ·  '+B.SUB[id][0]:''),mid,yy+12,22,C.text,'center',true,bw);
- if(!mood)u.text(join?'房间号  '+a.pin:'双方可以选择不同科目',mid,yy+47,16,C.soft);
+ if(!mood)u.text(inRoom?'房间号  '+a.room:join?'房间号  '+a.pin:'每个人可以选择不同科目',mid,yy+47,16,C.soft);
  if(mood){
   const dy=bottom-214;
   for(let i=0;i<2;i++)u.button(i?'classic':'quick',i?'经典 15 分':'快局 3 分',bx+i*(bw+9)/2,dy-88,(bw-9)/2,52,()=>{a.pref.quick=!i;a.learn.profile()},{on:a.pref.quick===!i,size:17});
@@ -194,8 +198,11 @@ function prepare(a){
   for(let i=0;i<3;i++){let d=a.pref.difficulty===i;u.button('level'+i,['轻松','标准','挑战'][i],bx+i*(bw+8)/3,dy+19,(bw-16)/3,48,()=>{a.pref.difficulty=i;a.learn.profile()},{on:d,size:17})}
   u.text(a.pref.quick?'占 2 岛，累计 '+M.QUICK_GOAL+' 秒获胜':'可调速度   ·   4 种胜利方式',mid,bottom-116,16,C.soft);
   u.button('start',a.learn.saved?'新开一局':'开始游戏',bx,bottom-89,bw,62,()=>a.begin(),{gold:true,sym:'play',size:22})
+ }else if(inRoom){
+  u.text('仅更改自己的题目',mid,bottom-141,18,C.soft);
+  u.button('roomBack','返回房间',bx,bottom-90,bw,62,()=>a.leaveSettings(),{gold:true,sym:'check',size:21})
  }else if(join){
-  u.para('准备好后进入房间，与好友一同准备开局。',bx,bottom-191,bw,17,C.soft,26);
+  u.para(a.kit.peer?'进入后通过 PeerJS 配对，房主接收本局指令和答题选择。直连时会交换网络地址。':'选好科目后加入房间，所有人准备就能开局。',bx,bottom-191,bw,17,C.soft,26);
   u.button('joinRoom','进入房间',bx,bottom-90,bw,62,()=>a.begin(),{gold:true,sym:'crew',size:21})
  }else{
   u.button('host','创建房间',bx,bottom-181,bw,62,()=>a.begin(),{gold:true,sym:'plus',size:21});
@@ -223,20 +230,30 @@ function join(a){
 function room(a){
  background(a);const u=a.ui,{x,y,w,h,mid,end,bottom}=pane(a,840,520,'isle2');
  const online=a.wait.seats,ready=a.wait.ready,me=a.side;
- u.text(a.wait.quick?'好友快局':'好友经典局',x+32,y+39,25,C.gold,'left');
+ const count=online.length,connected=online.filter(Boolean).length;
+ u.text((a.wait.quick?'快局':'经典局')+'  ·  '+connected+' / '+count+' 人',x+32,y+39,23,C.gold,'left');
  u.roundBtn('close','x',end-37,y+37,20,()=>a.home(),'离开房间');
  u.text('房间号  '+a.room,mid,y+40,24,C.text);
+ u.button('roomSubjects','选科 · '+a.pref.units.length+' 单元',end-241,y+16,163,46,()=>{
+  if(ready[me]){a.toast('请先取消准备，再更换学科');return}
+  a.mode='room';a.view='prepare'
+ },{size:16,muted:ready[me]});
  u.rule(x+22,y+75,w-44,'#dcb075');
  const l=x+31,r=x+w*.60,s=w*.55;
- for(let i=0;i<2;i++){
-  let cy=y+147+i*110;u.round(l,cy-49,s,98,10,me===i?'#16445e':'#0b253c',me===i?sides[i]:'#3c6277');
-  u.sprite('ships',1+i*3,l+55,cy-4,84,84,i===1);
-  u.text(i===me?'我方 · '+M.NAMES[i]:online[i]?'好友 · '+M.NAMES[i]:'等待好友加入',l+108,cy-11,21,C.text,'left');
-  u.text(online[i]?'已入房':'将邀请发送给好友',l+109,cy+18,15,C.soft,'left',false);
-  u.text(!online[i]?'···':ready[i]?'已准备':'未准备',l+s-20,cy,17,ready[i]?C.mint:C.gold,'right');
+ const slot=count===3?83:108;
+ for(let i=0;i<count;i++){
+  const cy=y+91+(i+.5)*slot,empty=!online[i],reserved=a.wait.reserved?.[i];
+  u.round(l,cy-slot/2+4,s,slot-8,11,me===i?'#184563':'#0b253c',me===i?sides[i]:'#3c6277',me===i?2:1);
+  if(empty)u.crest(l+45,cy,19,sides[i]);
+  else u.sprite('ships',1+i*3,l+45,cy-3,slot*.8,slot*.8,i===1);
+  u.text(M.NAMES[i]+'港'+(me===i?'  ·  我':''),l+95,cy-11,21,sides[i],'left');
+  u.text(i===0?'房主':empty?reserved?'保留席位':'等待好友加入':'已入房',l+95,cy+16,15,C.soft,'left',false);
+  u.text(empty?reserved?'重连中':'空席':ready[i]?'已准备':'未准备',l+s-20,cy,17,ready[i]?C.mint:empty?C.soft:C.gold,'right');
  }
- u.text('双方准备后自动开始，答题时战局继续。',l,y+337,16,C.soft,'left',false,s);
- u.text('每人首次掉线可暂停保护 30 秒。',l,y+367,16,C.soft,'left',false,s);
+ const trio=count===3;
+ const rule=a.wait.quick?(trio?'每岛每秒 1 分，先到 180 分获胜':'占 2 岛，累计 100 秒获胜'):'主港、领土、贸易、科技 · 4 种胜法';
+ u.text(rule,l,y+360,16.6,C.text,'left',true,s);
+ u.text(a.kit.peer&&me===0?'你是房主，开局后请保持页面打开':'全部准备后开局 · 答题时战局继续',l,y+389,15.4,C.soft,'left',false,s);
  const q=a.shareData,rx=(r+end)/2;
  if(q){
   if(q.lan){u.round(rx-98,y+98,196,196,7,'#eff7fa');u.c.drawImage(q.img,rx-94,y+102,188,188)}
@@ -245,15 +262,16 @@ function room(a){
    u.sprite('ships',1,rx-59,y+190,142,142);
    u.sprite('ships',4,rx+57,y+215,136,136,true)
   }
-  u.text(q.lan?'同一局域网扫码加入':'本机双窗口体验',rx,y+314,17,C.gold);
-  u.text(q.lan?'请连接同一个 Wi-Fi':'手机请用局域网联机入口',rx,y+340,14.5,C.soft);
-  u.button('newTab','新窗口加入',rx-108,y+366,216,43,()=>a.kit.newtab(a.room),{size:16})
+  u.text(q.peer?(q.local?'同浏览器约战':q.lan?'扫码加入房间':'发送房间号邀请'):q.lan?'同一局域网扫码加入':'本机多窗口体验',rx,y+314,17,C.gold);
+  u.text(q.peer?(q.local?'配对服务未连通 · 可开新窗口':'也可输入上方六位房间码'):q.lan?'请连接同一个 Wi-Fi':'手机请用局域网联机入口',rx,y+340,14.5,C.soft);
+  if(connected<count)u.button('newTab','新窗口加入',rx-108,y+366,216,43,()=>a.kit.newtab(a.room),{size:16})
  }else{
   u.icon(10,rx,y+197,153);u.text('分享邀请，或发送房间号',rx,y+317,17,C.gold);
  }
  const by=bottom-81;
  u.button('ready',ready[me]?'取消准备':'我已准备',l,by,s,57,()=>a.net.send({type:'ready',units:a.pref.units,ready:!ready[me]}),{gold:!ready[me],sym:'check',size:20});
- u.button('invite',a.kit.wx?'分享给好友':'复制邀请链接',r+11,by,end-r-38,57,()=>{
+ u.button('invite',a.kit.wx?'分享给好友':q?.local?me===0?'重试公网配对':'复制本机链接':'复制邀请链接',r+11,by,end-r-38,57,()=>{
+  if(q?.local&&me===0){a.kit.retryPair?.();a.toast('重新连接配对服务…');return}
   if(a.kit.share)a.kit.share(a.room);else a.kit.copy(q?.link||a.kit.link(a.room),ok=>a.toast(ok?'邀请链接已复制':'复制失败，请发房间号'));
  },{sym:a.kit.wx?'crew':'copy',size:18})
 }
@@ -300,7 +318,33 @@ function quickResult(a){
  u.button('roundLog','本局题目',x+42+bw,bottom-88,bw,56,()=>a.pop('roundLog'),{size:18});
  u.button('advanced',a.pref.units.some(id=>B.UNITS[id].advanced.length)?'进阶练习':'混合复习',x+54+2*bw,bottom-88,bw,56,()=>a.drill(true),{icon:8,size:18})
 }
+function trioResult(a){
+ background(a);
+ const u=a.ui,g=a.sim,e=g.end,p=a.side,win=e.w===p;
+ const {x,y,w,mid,end,bottom}=pane(a,747,505,win?'cup':'ship'+(3*p+1));
+ const winners=e.leaders||[e.w],leaders=winners.map(i=>M.NAMES[i]).join('、');
+ const title=win?'海域胜利':winners.length>1?leaders+'并列第一':M.NAMES[e.w]+'港获胜';
+ u.roundBtn('close','x',end-37,y+36,20,()=>a.home(),'回到主菜单');
+ u.text(title,mid,y+48,30,win?C.gold:C.text,'center',true,w-105);
+ u.text(e.reason+'   ·   '+clock(e.at)+'   ·   三人'+(g.quick?'混战':'经典局'),mid,y+88,16.5,C.soft);
+ const ranks=[0,1,2].sort((a,b)=>Number(!!g.players[a].out)-Number(!!g.players[b].out)||
+  Number(winners.includes(b))-Number(winners.includes(a))||e.score[b]-e.score[a]);
+ for(const [j,i] of ranks.entries()){
+  const m=g.players[i],cy=y+151+69*j,col=sides[i],won=winners.includes(i);
+  u.round(x+31,cy-30,w-62,60,10,won?'#203f4c':'#0a253b',won?C.gold:'#36556b');
+  u.text(m.out?'撤离':won?(winners.length>1?'并列':'胜出'):'完赛',x+75,cy,17,won?C.gold:C.soft);
+  u.text(M.NAMES[i]+(i===p?' · 我':''),x+129,cy,19,col,'left');
+  u.bar(x+226,cy-5,w-427,11,e.score[i]/(g.quick?M.TRIO_GOAL:100),col);
+  u.text(e.score[i].toFixed(1)+(g.quick?' 分':' 评分'),end-53,cy,19,col,'right')
+ }
+ u.text('我方夺岛 '+g.players[p].captures+' 次　 ·　答对 '+g.players[p].correct+' / '+a.answers.filter(r=>r.pick>=0).length+' 题',mid,y+349,18,C.text);
+ const bw=(w-84)/3;
+ u.button('again','再约一局',x+30,bottom-86,bw,56,()=>{a.home();a.prepare('friends')},{gold:true,size:20});
+ u.button('roundLog','本局题目',x+42+bw,bottom-86,bw,56,()=>a.pop('roundLog'),{size:18});
+ u.button('advanced','战后练习',x+54+2*bw,bottom-86,bw,56,()=>a.drill(true),{icon:8,size:18})
+}
 function result(a){
+ if(M.trio(a.sim))return trioResult(a);
  if(a.sim.quick)return quickResult(a);
  background(a);const u=a.ui,{x,y,w,h,end,mid,bottom}=pane(a,872,553,a.sim.end.w===a.side?'cup':'ship'+(a.side*3+1));
  const g=a.sim,e=g.end,p=a.side,me=g.players[p],other=1-p,win=e.w===p,tie=e.w<0;

@@ -88,7 +88,7 @@ const oceanVS = [
 ].join('\n');
 const oceanFS = [
  'precision highp float;',
- 'uniform vec3 eye,reefs[7];',
+ 'uniform vec3 eye,reefs[9];',
  'uniform mat4 sunSpace;',
  'uniform sampler2D waves,reflection;',
  'uniform float time,hero,reflectOn;',
@@ -125,7 +125,7 @@ const oceanFS = [
  ' vec4 wave=texture2D(waves,q*vec2(.46,.72)-wind);',
  ' vec2 slant=(ripple.rg-.5)*.6+(wave.rg-.5)*.35+(swell.rg-.5)*.8;',
  ' float coast=20.;',
- ' for(int i=0;i<7;i++){',
+ ' for(int i=0;i<9;i++){',
  '  coast=min(coast,length(q-reefs[i].xy)-reefs[i].z);',
  ' }',
  ' coast+=.135*(swell.b-.5)+.068*(ripple.b-.5);',

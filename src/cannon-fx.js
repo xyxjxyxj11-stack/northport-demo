@@ -1,6 +1,6 @@
 'use strict';
 const {clamp,TAU,C}=require('./paint');
-const {STEP}=require('./sim');
+const {STEP,NAMES}=require('./sim');
 const {FLIGHT,left,validAim}=require('./cannon');
 const {project}=require('./cannon-aim');
 const {still}=require('./wave-view');
@@ -32,11 +32,11 @@ function sample(a){
  // Interpolate no farther than one server tick. Only an authoritative
  // impact can end the flight, even on a delayed connection.
  const now=clamp(f.clock+dt*rate,g.t,g.t+STEP);
- for(let p=0;p<2;p++){
+ for(let p=0;p<g.players.length;p++){
   const state=f.players[p],hit=g.players[p].impact;
   if(hit&&hit.id>state.seen&&hit.by===p&&hit.at<=g.t){
    state.seen=hit.id;state.hit=hit;state.age=(now-hit.at)/rate;
-   const boat=hit.k>=0&&f.boats[(1-p)*4+hit.k];
+   const boat=hit.k>=0&&f.boats[(hit.victim??1-p)*4+hit.k];
    state.boat=boat?{...boat}:null
   }else if(state.hit){
    state.age+=Math.max(0,now-f.clock)/rate;
@@ -284,7 +284,8 @@ function sink(u,h,q,age){
  c.save();c.beginPath();c.rect(-d,-d*1.42,2*d,1.46*d);c.clip();
  c.scale((q.flip??!h.by)?-1:1,1);c.translate(d*t*.1,d*(.98*t*t-.026*sin(PI*t)));
  c.rotate(t*.86);c.globalAlpha=unit((1-t)*4);
- c.drawImage(img,h.k%2*frame+1,(1-h.by)*frame+1,frame-2,frame-2,-d*.5,-d*.87,d,d);
+ if(h.victim===2&&'filter' in c)c.filter='hue-rotate(70deg)';
+ c.drawImage(img,h.k%2*frame+1,((h.victim??1-h.by)%2)*frame+1,frame-2,frame-2,-d*.5,-d*.87,d,d);
  c.restore()
 }
 function impact(a,b,state){
@@ -361,19 +362,23 @@ function badge(u,x,y,w,msg,alarm,timer){
 function alert(a){
  if(!active(a))return;
  const f=sample(a);if(!f)return;
- if(!a.sim.players[0].shot&&!a.sim.players[1].shot&&!f.players[0].hit&&!f.players[1].hit)return;
+ if(!a.sim.players.some((p,i)=>p.shot||f.players[i].hit))return;
+ const trio=a.sim.players.length===3;
  const data=[];
- for(const p of [1-a.side,a.side]){
+ for(const p of [...a.sim.players.keys()].filter(p=>p!==a.side).concat(a.side)){
   const enemy=p!==a.side,time=Math.ceil(left(a.sim,p)),h=f.players[p].hit;
-  const who=enemy?'敌方':'我方';
+  const who=enemy?(trio?NAMES[p]:'敌方'):'我方';
   if(time)data.push([who+'开炮 · '+time+' 秒后落弹',enemy,true]);
-  else if(h)data.push([h.k<0?who+'炮击落空':enemy?'我方第 '+(h.k+1)+' 队被击沉':'击沉敌方第 '+(h.k+1)+' 队',enemy&&h.k>=0,false])
+  else if(trio&&h){
+   const victim=h.victim===a.side?'我方':NAMES[h.victim];
+   data.push([h.k<0?who+'炮击落空':who+'击沉'+victim+'第'+(h.k+1)+'队',h.victim===a.side,false])
+  }else if(h)data.push([h.k<0?who+'炮击落空':enemy?'我方第 '+(h.k+1)+' 队被击沉':'击沉敌方第 '+(h.k+1)+' 队',enemy&&h.k>=0,false])
  }
  if(!data.length)return;
- const {x,y,w,stack}=lane(a),two=data.length===2,width=Math.min(244,two&&!stack?(w-8)/2:w);
+ const {x,y,w,stack}=lane(a),n=data.length,width=Math.min(244,stack?w:(w-8*(n-1))/n);
  const c=a.ui.c;c.save();
  for(let i=0;i<data.length;i++){
-  const dx=two&&!stack?(i-.5)*(width+8):0;
+  const dx=stack?0:(i-(n-1)/2)*(width+8);
   badge(a.ui,x+dx,y+(stack?i*41:0),width,...data[i])
  }
  c.restore()

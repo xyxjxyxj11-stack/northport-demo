@@ -2,7 +2,7 @@
 const {clamp}=require('./sim');
 const {small}=require('./showcase');
 const C={navy:'#0b233d',deep:'#061a30',text:'#f5f7eb',soft:'#bdd2de',gold:'#ffdc8a',bronze:'#e4b363',aqua:'#79f4e4',blue:'#54c9ff',orange:'#ff9770',mint:'#9ef2be',dull:'#7d9eb6'};
-const sides=[C.blue,C.orange,'#e5e1bc'], teams=['#08629d','#9b3d28','#205069'];
+const sides=[C.blue,C.orange,'#e2b8ff','#e5e1bc'], teams=['#08629d','#9b3d28','#7335a1','#205069'];
 const fontFamily='"Noto Sans SC","Microsoft YaHei","PingFang SC","Heiti SC",Arial,sans-serif';
 const numfont='Georgia,"Times New Roman","Noto Serif SC",serif';
 const TAU=Math.PI*2;
@@ -95,13 +95,19 @@ class Paint{
   if(this.live){
    if(name==='ships'&&this.model('ship'+i,x,y,w*1.06))return;
    if(name==='icons'&&this.model(small[i],x,y,w))return;
-   if(name==='isles'&&this.model('isle'+[0,1,4,2,3,5][i],x,y,w))return
+   if(name==='isles'&&this.model('isle'+[0,1,4,2,3,5,8][i],x,y,w))return
   }
   if(!this.img[name])return;
   const c=this.c,a=this.img[name],[sw,sh]=dims(a);const cols=name==='icons'?4:3;
+  // The flat atlas has two rows. Tint the blue hull for the violet fleet,
+  // keeping the high-contrast pennants and number badges on every device.
+  const violet=name==='ships'&&i>=6||name==='isles'&&i===6;
+  if(violet)i-=6;
   const d=sw/cols;h=h||w;const sx=(i%cols)*d,sy=Math.floor(i/cols)*d;
   if(flip){c.save();c.translate(x,y);c.scale(-1,1);x=0;y=0}
+  if(violet){c.save();if('filter' in c)c.filter='hue-rotate(70deg)'}
   c.drawImage(a,sx+1,sy+1,d-2,d-2,x-w/2,y-h/2,w,h);
+  if(violet)c.restore();
   if(flip)c.restore()
  }
  icon(i,x,y,size){this.sprite('icons',i,x,y,size,size)}

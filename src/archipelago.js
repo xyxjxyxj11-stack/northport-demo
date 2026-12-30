@@ -21,7 +21,7 @@ function port(scene,i,x,z,s,owner=-1,hero=false,body=null){
  if(i===2&&scene.key!=='studio')beacon(scene,x,z,s);
  if(i===4)scene.put('sails',blades,model(x-.082*s,.905*s,z+.244*s,s,0,0,t*.82));
  if(i===3)scene.put('orrery',orrery,model(x,1.384*s,z,s,t*.64));
- if(i>=2&&owner>=0)scene.put('claim'+owner,()=>claim(owner),model(x+.505*s,.195*s,z+.268*s,s,-.28));
+ if(i>=2&&i!==8&&owner>=0)scene.put('claim'+owner,()=>claim(owner),model(x+.505*s,.195*s,z+.268*s,s,-.28));
 }
 function craft(scene,p,k,x,z,s,rotation,moving,hero=false,seed=0,wave=null){
  const t=(scene.hullTime??scene.time)+seed,k2=k===2||k===3?k-2:k;
@@ -114,13 +114,19 @@ function harborView(a){
  if(home){marineLife(out);balloons(out)}
  gulls(out,true);return out
 }
-const mapKey=(a)=>a.sim.quick?'quick':'classic';
+const mapKey=(a)=>(a.sim.quick?'quick':'classic')+(M.trio(a.sim)?'-trio':'');
 function board(a){
  const g=a.sim,w=a.ui.w,h=a.ui.h,quick=g.quick;
  const aspect=(w-2*a.safe)/(h-a.top-a.bottom),wide=clamp(aspect/1.78,.72,1.5);
  const extent=12.34*(wide>1?wide**.76:1);
  const depth=(quick?6.94:6.76)*(wide<1?1+(1-wide)*1.81:1);
  return M.nodes(g).map((n,i)=>{
+  if(M.trio(g)){
+   const base=n.type==='base',market=n.type==='market',landmark=i===2?8:i>2?i-1:i;
+   const r=base?(quick?.878:.726):market?.474:quick?.711:.552;
+   return {x:(n.x-.5)*extent,z:(n.y-.5)*depth+(quick?.42:.16),
+    r,height:r*(base?1.837:market?.93:1.71),landmark}
+  }
   const x=(n.x-.5)*extent+(quick?0:i===2?-.39:i===4?.39:0);
   const z=(n.y-.5)*depth+(quick?.46:0);
   const r=(quick?[1.054,1.054,.816,.835,.844]:[.922,.922,.623,.616,.646,.644,.644])[i];

@@ -12,7 +12,7 @@ function confirm(a,title,details,no,yes,run,danger=false,other){
 }
 function pause(a){
  const u=a.ui,net=a.netPlay;
- const g=a.sim,summary=g.quick?'我方累计 '+g.players[a.side].hold+' 秒   ·   对方 '+g.players[1-a.side].hold+' 秒   ·   剩余 '+clock(M.QUICK_TIME-g.t):'';
+ const g=a.sim,summary=M.trio(g)?g.players.map((m,i)=>M.NAMES[i]+' '+(m.out?'撤离':Math.floor(m.hold)+'分')).join('   ·   '):g.quick?'我方累计 '+g.players[a.side].hold+' 秒   ·   对方 '+g.players[1-a.side].hold+' 秒   ·   剩余 '+clock(M.QUICK_TIME-g.t):'';
  const sub=net?'在线对战仍在继续，关闭菜单即可返回。':summary||'本场已自动保存在这台设备，可稍后继续。';
  const {x,y,w,h,cx,bottom,top}=u.frame(net?'对局菜单':'远航已暂停',sub,495,489,()=>a.close());
  const bx=x+38,bw=w-76;
@@ -22,9 +22,9 @@ function pause(a){
  const half=(bw-13)/2;
  u.button('sound',a.pref.sound?'音乐与音效 · 开':'音乐与音效 · 关',bx,top+148,half,53,()=>a.toggleSound(),{size:17,sym:a.pref.sound?'audio':'quiet'});
  u.button('motion',waveView.systemReduced()?'晃动 · 系统关闭':waveView.still(a)?'画面晃动 · 关':'画面晃动 · 开',bx+half+13,top+148,half,53,()=>a.toggleMotion(),{size:17});
- if(net&&a.sim.quick)u.text(summary,cx,top+241,17,C.aqua,'center',true,bw);else if(net)u.button('stats','查看双方进度',bx,top+214,bw,53,()=>a.pop('progress'),{sym:'flag',size:18});
+ if(net&&a.sim.quick)u.text(summary,cx,top+241,17,C.aqua,'center',true,bw);else if(net)u.button('stats','查看战况',bx,top+214,bw,53,()=>a.pop('progress'),{sym:'flag',size:18});
  else u.button('help','玩法指南',bx,top+214,bw,53,()=>a.pop('help'),{size:18,sym:'help'});
- u.button('surrender','认输并结算',bx,top+284,bw,53,()=>a.pop('quit'),{danger:true,size:18})
+ u.button('surrender',M.trio(g)&&M.rivals(g,a.side).length===2?'撤离并观战':'认输并结算',bx,top+284,bw,53,()=>a.pop('quit'),{danger:true,size:18})
 }
 const HELP=[
  ['舰队与海图','先控制两座核心岛，再决定哪条路线适合本局。',[
@@ -47,16 +47,47 @@ const HELP=[
  ]]
 ];
 function friends(a){
- const u=a.ui,{x,y,cx,top,w,bottom}=u.frame('好友约战',a.pref.quick?'快局 · 三分钟内决胜':'经典局 · 15 分钟，四种胜利方式',500,348,()=>a.close());
- u.button('host','创建房间',x+36,top+4,w-72,61,()=>{a.pop('');a.mode='friends';a.begin()},{gold:true,sym:'plus',size:21});
- u.button('join','输入房间号',x+36,top+80,w-72,61,()=>{a.overlay='';a.view='join';a.pin=''}, {size:20,sym:'crew'});
- u.text('双方可以各自选科。加入后按房主的模式开局。',cx,bottom-35,16,C.soft,'center',false,w-60)
+ const u=a.ui,three=a.roomSize===3,peer=a.kit.peer;
+ const {x,cx,top,w,bottom}=u.frame('好友约战','各自选科，同时出航',576,509,()=>a.close());
+ const l=x+32,span=w-64,bw=(span-12)/2;
+ for(let j=0;j<2;j++){
+  const size=2+j,rx=l+j*(bw+12);
+  u.button('players'+size,j?'三人混战':'双人对决',rx,top,bw,57,()=>{
+   a.roomSize=size
+  },{size:21,on:j?three:!three,sym:(j?three:!three)?'check':null});
+  u.button(j?'roomClassic':'roomQuick',j?'经典 15 分钟':'快局 3 分钟',rx,top+69,bw,50,()=>{
+   a.pref.quick=!j;a.learn.profile()
+  },{size:18,on:a.pref.quick===!j})
+ }
+ u.text(a.pref.quick?three?'每岛每秒 1 分 · 先到 180 分获胜':'同时占 2 岛 · 累计 100 秒获胜':'主港、领土、贸易、科技，任一路线可获胜',cx,top+148,17,C.aqua);
+ u.button('host',three?'创建三人房':'创建双人房',l,top+177,span,64,()=>{a.pop('');a.mode='friends';a.begin()},{gold:true,sym:'plus',size:22});
+ u.button('join','输入六位房间码',l,top+254,span,56,()=>{a.overlay='';a.view='join';a.pin=''}, {size:19,sym:'crew'});
+ if(peer){
+  u.text('建房或加入时通过 PeerJS 配对，设备直接通信。',cx,bottom-42,15,C.soft,'center',false,span);
+  u.text('仅邀请认识的好友。配对服务和对局设备可见网络地址。',cx,bottom-16,14,C.soft,'center',false,span)
+ }else u.text('加入后采用房主的模式 · 所有人准备后开局',cx,bottom-33,16,C.soft,'center',false,span)
+}
+function waveTarget(a){
+ const u=a.ui,g=a.sim,p=a.side,rivals=M.rivals(g,p);
+ const wave=require('./wave');
+ const {x,cx,top,w,bottom}=u.frame('向谁造浪？','选中一方，使其减速 40% 并晃动 4 秒',612,365,()=>a.close());
+ const bw=(w-74)/2;
+ rivals.forEach((i,j)=>{
+  const left=x+30+j*(bw+14),m=g.players[i],mid=left+bw/2;
+  const trapped=wave.left(g,i),sailing=M.mines(g,i).filter(t=>t.at===-1&&!t.back).length;
+  u.round(left,top,bw,164,12,'#09253c',sides[i],1.8);
+  u.sprite('ships',i*3+1,mid,top+43,89,89,i===1);
+  u.text(M.NAMES[i]+'港',mid,top+101,22,sides[i]);
+  u.text(trapped?'浪中 · '+Math.ceil(trapped)+' 秒':sailing+' 队航行 · '+M.count(g,i)+' 岛',mid,top+135,17,trapped?C.soft:C.text);
+  if(!trapped)u.hit('waveTo'+i,left,top,bw,164,()=>a.castWave(i),'向'+M.NAMES[i]+'造浪')
+ });
+ u.button('cancelWave','暂不发动',cx-110,bottom-58,220,54,()=>a.close(),{size:18})
 }
 function shortHelp(a){
  const u=a.ui,{x,y,w,top,cx,bottom}=u.frame('三分钟争岛',a.renderer&&!a.disable3d?'拖动旋转，双指缩放。点帆船跟随，点罗盘复位。':'港口自动造船和升级。',730,524,()=>a.close());
  const rows=[
   [10,'点岛派船','点岛自动派队。改道时先选下方船队再点岛。点己方主港返航。'],
-  [2,'占住两岛','占 2 岛开始累计，少于 2 岛暂停。先满 '+M.QUICK_GOAL+' 秒获胜，超时比累计时长。'],
+  a.sim&&M.trio(a.sim)?[2,'控岛积分','每座岛每秒得 1 分。先到 180 分获胜，3 分钟到时比分数。造浪可指定其中一名对手。']:[2,'占住两岛','占 2 岛开始累计，少于 2 岛暂停。先满 '+M.QUICK_GOAL+' 秒获胜，超时比累计时长。'],
   [5,'造浪干扰','答对可存 1 次造浪。对方全屏晃动，舰队减速 40%，持续 4 秒。冷却 14 秒。'],
   [8,'预判炮击','连对 10 题得炮弹。瞄准 3 秒后的船位，命中击沉一艘。对手只知道你已开炮。']
  ];
@@ -89,7 +120,7 @@ function help(a){
 function noServer(a){
  const w=a.kit.wx;
  const u=a.ui,{x,y,top,bottom,cx}=u.frame('当前是离线试玩版','',590,333,()=>a.close());
- const msg=w?'这个微信体验包尚未连接房间服务。连接服务器后即可邀请好友，也能在不同设备继续学习。':'双击试玩包里的「启动联机.cmd」可在同一台电脑用两个窗口对战。手机与电脑连接同一 Wi-Fi 后，可用「局域网联机.cmd」显示加入二维码。';
+ const msg=w?'这个微信体验包尚未连接房间服务。连接服务器后即可邀请好友，也能在不同设备继续学习。':'双击试玩包里的「启动联机.cmd」可在同一台电脑用两到三个窗口对战。手机与电脑连接同一 Wi-Fi 后，可用「局域网联机.cmd」显示加入二维码。';
  u.para(msg,x+31,top+18,528,18.5,C.text,29);
  u.text('人机对战、六科练习与本机存档都可以离线使用。',x+31,bottom-95,16.5,C.aqua,'left',false);
  u.button('ok','知道了',cx-111,bottom-63,222,55,()=>a.close(),{gold:true})
@@ -107,8 +138,10 @@ function shareDemo(a){
  },{sym:'copy',gold:true,size:19})
 }
 const overlays={
- ...harbor,...quiz,pause,help,noServer,friends,shareDemo,
- quit:a=>confirm(a,'确认撤离本局？','对方会立即获胜，本局将进入结算。已经完成的题目仍保留在学习日志里。','返回菜单','撤离并结算',()=>a.cmd({kind:'surrender'}),true),
+ ...harbor,...quiz,pause,help,noServer,friends,shareDemo,waveTarget,
+ quit:a=>M.trio(a.sim)&&M.rivals(a.sim,a.side).length===2?
+  confirm(a,'撤离后继续观战？',a.kit.peer&&a.side===0?'其余两人将继续对战。你是房主，请保持本页打开直到比赛结束。':'舰队撤离，已占岛屿恢复中立。其余两人继续对战。','返回菜单','撤离并观战',()=>a.cmd({kind:'surrender'}),true):
+  confirm(a,'确认撤离本局？','对方会立即获胜，本局将进入结算。已经完成的题目仍保留在学习日志里。','返回菜单','撤离并结算',()=>a.cmd({kind:'surrender'}),true),
  resume:a=>confirm(a,'继续上次的远航？','上次的人机对局已进行 '+clock(Math.floor(a.learn.saved.sim.t))+'。开始新局后会替换上次的战局存档，学习记录会保留。','继续存档','确认新开',()=>a.startAI(),false,()=>a.startAI(true)),
  ongoing:a=>confirm(a,'返回好友房间？','找到上次的房间 '+a.learn.session.room+'。可以尝试恢复原来的席位，放弃后将无法用此凭证重新加入。','放弃重连','恢复连接',()=>{a.pop('');a.net.start('resume',a.learn.session.room)},false,()=>{a.learn.remote(null);a.prepare(a.requested)}),
  reset:a=>confirm(a,'清除学习日志？','这会清空答题记录、单元进度和错题本。'+(a.kit.sync?'同步后其他设备也会清空。':'')+'战局存档和战绩将保留。','取消','清除记录',()=>{a.learn.clear();a.close();a.toast('学习日志已清除')},true)
@@ -125,7 +158,8 @@ function network(a){
   const {cx,top,bottom}=u.frame('好友掉线 · 暂停保护','',514,280);
   u.text(remaining+' 秒',cx,top+32,39,C.gold);
   u.text('重连成功或保护结束后，战局会自动继续。',cx,top+92,17,C.text);
-  u.text('原有的建设、研究与舰队指令均会保留。',cx,bottom-41,16,C.soft);
+  const missing=a.status.online?.flatMap((online,i)=>!online&&!a.sim.players[i].out?[M.NAMES[i]]:[]).join('、');
+  u.text(missing?missing+' 正在重连':'原有的建设、研究与舰队指令均会保留。',cx,bottom-41,16,C.soft);
  }
 }
 function render(a){

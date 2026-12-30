@@ -1,7 +1,7 @@
 'use strict';
 const {Mesh,rgb,circle}=require('./mesh'),{TAU}=require('./space');
 const GOLD='#ffb73c',TILE='#d65135',IVORY='#fff0cd',WOOD='#914930',SLATE='#234264',INK='#19334e';
-const colors=[['#146dd1','#104486','#74ccff'],['#e74a28','#a43124','#ffa35c']];
+const colors=[['#146dd1','#104486','#74ccff'],['#e74a28','#a43124','#ffa35c'],['#8641ca','#572193','#ddaaff']];
 const CROWN=.235;
 function boulder(m,x,y,z,r,h,color='#a39e94',k=6){
  const a=m.rand()*TAU,d=r*(1-m.rand()*.3);
@@ -274,8 +274,8 @@ function market(m,id){
 }
 function islandModel(i,hero=false){
  const m=new Mesh(6521+i);
- shore(m,i,i<2);
- if(i<2)citadel(m,i,hero);else if(i===2)lamp(m);else if(i===3)observatory(m);else if(i===4)mill(m);else market(m,i);
+ shore(m,i===8?0:i,i<2||i===8);
+ if(i===8)citadel(m,2,hero);else if(i<2)citadel(m,i,hero);else if(i===2)lamp(m);else if(i===3)observatory(m);else if(i===4)mill(m);else market(m,i);
  return m.bake()
 }
 function claim(p){

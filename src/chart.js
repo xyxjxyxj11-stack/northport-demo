@@ -26,9 +26,9 @@ function compose(a,fx=sea.sample(a)){
  s.hullTime=fx.still?0:fx.hullTime;
  illuminate(a,s);s.put('fringe',fringe,model());
  for(let i=0;i<nodes.length;i++){
-  const v=nodes[i],own=g.ports[i].owner,select=a.hover==='port'+i||a.selected>=0&&(!g.quick||i!==1-a.side);
+  const v=nodes[i],own=g.ports[i].owner,select=a.hover==='port'+i||a.selected>=0&&(!g.quick||i===a.side||i>=g.players.length);
   const body=bodies[i]=sea.island(s,v,fx.shores[i]);
-  port(s,i,v.x,v.z,v.r,own,false,body);
+  port(s,v.landmark??i,v.x,v.z,v.r,own,false,body);
   activity(a,fx.still&&fx.shores[i].active?{...s,time:0}:s,i,body);
   if(own>=0||select){
    const color=select?C.gold:sides[own];
@@ -48,9 +48,9 @@ function compose(a,fx=sea.sample(a)){
   }
  }
  const trade=[];
- for(let p=0;p<2;p++){
+ for(let p=0;p<g.players.length;p++){
   const player=g.players[p];
-  if(g.quick||!player.b[2]||player.delivered>=600)continue;
+  if(player.out||g.quick||!player.b[2]||player.delivered>=600)continue;
   const a=nodes[p],b=nodes[player.market],side=p?-1:1;
   const at=t=>({x:a.x+(b.x-a.x)*t+Math.sin(t*Math.PI)*side*1.14,z:a.z+(b.z-a.z)*t+Math.sin(t*Math.PI)*.27*side});
   const t=.25+player.trade*.476,pos=at(t),dest=at(t+.062);
@@ -88,13 +88,13 @@ function ports(a,b,v){
  }).sort((a,b)=>b.base.depth-a.base.depth);
  for(const {i,n,base,peak,rad,low} of data){
   if(base.depth<.7||a.lens.follow!=null&&base.depth<cam.dist*.78||base.x+rad<0||base.x-rad>u.w||low<0||peak.y>u.h)continue;
-  const s=g.ports[i],own=s.owner,p=M.PORTS[i],isPort=i<2,isKey=i>=2&&i<5;
-  const focus=a.hover==='port'+i,chosen=a.selected>=0&&(!g.quick||i!==1-a.side);
-  const color=sides[own<0?2:own],team=teams[own<0?2:own];
+  const s=g.ports[i],own=s.owner,p=M.nodes(g)[i],isPort=p.type==='base',isKey=p.type==='key';
+  const focus=a.hover==='port'+i,chosen=a.selected>=0&&(!g.quick||i===a.side||i>=g.players.length);
+  const color=sides[own<0?3:own],team=teams[own<0?3:own];
   const width=isPort?114:isKey?104:88,h=28;
   const x=base.x,y=base.y,lx=x-width/2,ly=low-4;
-  const contest=sea.disputed(s),progress=isPort?g.players[1-i].siege/30:0;
-  if(i===2){
+  const contest=sea.disputed(s),progress=isPort?M.siegeAt(g,i)/30:0;
+  if(i===M.keyStart(g)){
    const body=v.bodies[i],q=cam.project(body.x,n.r*1.316,body.z-.098*n.r);
    u.glow(q.x,q.y,rad*(.223+.034*Math.sin(u.t*2.14)),'rgba(255,221,106,.82)');
    u.dot(q.x,q.y,Math.max(1.4,rad*.031),'#fffcd3')
@@ -104,8 +104,8 @@ function ports(a,b,v){
   u.shape(lx,ly+2,width,h,6,'rgba(4,21,34,.52)');
   u.shape(lx,ly,width,h,6,u.color(ly,h,team,'#082338'),focus||chosen?C.gold:color,focus?2:1.3);
   if(isPort||isKey)u.sym(isPort?'anchor':'flag',lx+17,ly+14,17,own===-1?C.gold:color);else u.icon(0,lx+16,ly+14,18);
-  u.text(p.name,x+8,ly+14,16.5,'#fff9e8');
-  if(s.cap>0||progress>0)u.bar(lx+1,ly+h+2,width-2,7,Math.max(s.cap,progress),sides[isPort?1-i:s.by]);
+  u.text(isPort&&g.players[i].out?'已撤离':p.name,x+8,ly+14,16.5,'#fff9e8');
+  if(s.cap>0||progress>0)u.bar(lx+1,ly+h+2,width-2,7,Math.max(s.cap,progress),sides[isPort?M.besieger(g,i):s.by]);
   if(isPort&&g.players[i].build&&!g.quick){
    const pr=g.players[i].build,ty=peak.y-6;
    u.round(x-56,ty-14,112,27,10,'rgba(4,29,47,.94)','#d1af70');
@@ -162,7 +162,7 @@ function courses(a,cam,ships,still){
  for(const t of ships){
   if(t.path&&t.t<.935){
    const own=t.s.p===a.side,selected=own&&a.selected===t.s.k;
-   const col=own?(selected?'#ffe486':'rgba(219,251,255,.89)'):'rgba(255,185,133,.88)';
+   const col=own?(selected?'#ffe486':'rgba(219,251,255,.89)'):t.s.p===2?'#e3b8ff':t.s.p===0?'#9fe0ff':'rgba(255,185,133,.88)';
    plot(a.ui,cam,t.path.sample,Math.min(1,t.t+.31/t.path.length),1,col,selected?4.1:2.31,selected,still)
   }
  }

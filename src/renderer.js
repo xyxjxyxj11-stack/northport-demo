@@ -147,7 +147,7 @@ class Renderer{
   gl.uniform1f(u.time,scene.time);gl.uniform3fv(u.eye,cam.eye);
   gl.uniform2f(u.twilight,scene.dusk||0,scene.night||0);
   gl.uniformMatrix4fv(u.sunSpace,false,scene.sun);gl.uniform1f(u.hero,+scene.hero);
-  const reefs=new Float32Array(21);reefs.fill(-1000);
+  const reefs=new Float32Array(27);reefs.fill(-1000);
   scene.reefs.forEach((v,i)=>reefs.set(v,i*3));gl.uniform3fv(u.reefs,reefs);
   this.bindTexture(0,this.noise,u.waves);this.shade(u);
   this.bindTexture(2,this.mirror.tex,u.reflection);gl.uniform1f(u.reflectOn,1);
