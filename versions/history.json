@@ -22,5 +22,11 @@
     "folder": "v3.3.0",
     "commit": "7053aaf31092ea32815d056ea871e2abe34c7202",
     "sha256": "aeb1502d0f0469697d1d0cb1effb8fdab98e01701fa7495ad8aee16aa99a3e6b"
+  },
+  {
+    "version": "v3.4.0",
+    "folder": "v3.4.0",
+    "commit": "f0ee7cd6db7947aacfdb3fe94032e4c950c827af",
+    "sha256": "71e0c4d3fdb5b66bfd556a1aa8a9b4a73f9da54d2968c7f67af73851f385a52b"
   }
 ]
