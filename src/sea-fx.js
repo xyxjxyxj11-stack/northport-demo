@@ -37,8 +37,11 @@ function sample(a){
   // The strip starts at the bow. Scale only the trail beyond the stern.
   const drivePower=drive(a,s),rate=b.wave?FACTOR:1;
   b.power=drivePower*rate;
-  if(!still)b.flow+=dt*(.85+.89*drivePower)*rate;
-  b.length=1.69+(1.36+2.37*drivePower)*Math.min(1,b.kick*1.74)*rate
+  // Faster hulls carry a longer breaking wake. Keep the same multiplier
+  // for the outboard foam and the stern, including under a slowing wave.
+  const churn=drivePower*drivePower;
+  if(!still)b.flow+=dt*(.86+.73*drivePower+.46*churn)*rate;
+  b.length=1.69+(1.27+2.02*drivePower+1.21*churn)*Math.min(1,b.kick*1.74)*rate
  }
  for(let i=0;i<g.ports.length;i++){
   const coast=state.shores[i]||(state.shores[i]={age:1});
@@ -71,16 +74,25 @@ function launch(){
 }
 function spray(){
  const m=new Mesh(78);
- // Faceted drops grouped into plumes. One cached geometry, no particle pool.
+ // A broken lip of overlapping tongues and drops. Bake it once for
+ // both the hull and incoming waves, within the original mesh budget.
  m.light(.94,()=>{
-  for(let j=0;j<13;j++){
-   const x=(m.rand()-.5)*.34,y=m.rand()**2*.186,z=(m.rand()-.5)*.223;
-   const r=.011+m.rand()*.026;
-   const tip=[x-.011,y+1.97*r,z],base=[x,y-r,z];
-   const a=[x-r,y,z],b=[x+r,y,z+r],c=[x+r,y,z-r];
-   for(const [p,q] of [[a,b],[b,c],[c,a]]){
-    m.face([tip,p,q],'#f2fffc');m.face([base,p,q],'#a0faff')
-   }
+  for(let j=0;j<8;j++){
+   const x=.17-.044*j,z=(m.rand()-.5)*.099,h=.014+.067*m.rand();
+   const w=.02+m.rand()*.035,len=.045+.056*m.rand();
+   const root=[x,0,z-w],tip=[x-.38*len,h,z+w*.33];
+   const edge=[x-.45*len,.006,z+w],tail=[x-len,.015,z];
+   m.face([root,edge,tip],'#caffff');
+   m.face([root,tip,tail],j%3?'#f3ffff':'#91eef5');
+   m.face([tail,tip,edge],'#68dce9');
+   m.face([tip,[x-.78*len,h*1.23,z+w*.79],edge],'#ffffff')
+  }
+  for(let j=0;j<11;j++){
+   const x=(m.rand()-.5)*.369,y=.034+m.rand()**2*.146,z=(m.rand()-.5)*.242;
+   const r=.01+m.rand()*.018;
+   const p=[x-r,y,z],q=[x+r,y,z+r],b=[x+r,y,z-r],tip=[x-.015,y+1.9*r,z];
+   m.face([tip,p,q],'#ffffff');m.face([tip,q,b],'#d9faff');
+   m.face([tip,b,p],'#f3ffff');m.face([p,q,b],'#85f9ff')
   }
  });
  return m.bake()
@@ -104,15 +116,24 @@ function wake(scene,ship,b,close){
   }
  }
  const impulse=Math.max(0,1-kick*1.63);
+ // The first sheet stays attached to the bow. Successive sheets peel
+ // outward and aft at the current speed, then flatten into the wake.
  const count=(close?4:2)+(power>.52?2:0);
+ const slope=.068+.031*power,reach=Math.min(length-.32,1.14+power*1.85);
+ const span=(close?1:1.16)*(.82+.67*power+.46*impulse);
  for(const side of [-1,1])for(let j=0;j<count;j++){
-  const t=(flow*1.53+j/count+side*.071+1)%1,h=4*t*(1-t);
-  const height=(.06+.428*power+.32*impulse)*(j%2?.65:1);
-  const spread=.302+.69*power+.45*impulse;
-  const size=(close?.88:1.18)*(.53+.67*power+impulse)*(.6+.43*h);
-  const x=j%2?.67-t*(1.02+power):.89-t*.57;
-  const drop=model(x,.008+h*height,side*(.216+spread*t),size,side*t,0,(1-2*t)*.57);
-  scene.glass('wake/spray',spray,mul(base,drop),Math.min(1,h*1.7))
+  const phase=flow*.53+side*.071+1;
+  const t=j?(phase+(j-1)/(count-1))%1:0;
+  const h=j?4*t*(1-t):.81+.19*cos(TAU*phase);
+  // Match the wake shader's crest and its slope to keep foam on the lip.
+  const d=.107+reach*t,r=Math.sqrt(d);
+  const z=.105+.27*r+slope*d+.03*sin(4.3*flow-8*d+side-1);
+  const drop=model(.83-d,.012,side*z);
+  drop[0]=span*(j?.69+.57*t:1.18);
+  drop[2]=-side*drop[0]*(slope+.135/r);
+  drop[5]=(.46+1.25*power+impulse)*h*(j?1.04-.85*t:1);
+  drop[10]=side*span*(.72+.44*h);
+  scene.glass('wake/spray',spray,mul(base,drop),j?h*(.66+.2*power):.86+.12*h)
  }
 }
 const surf=['#27baff','#ff683f'];
@@ -167,22 +188,35 @@ function flatWake(u,b,x,y,z,vx,vy){
   c.restore()
  }
  c.save();c.translate(x,y);c.rotate(heading);
- const span=z*length*.418,width=z*(.32+.28*power);
+ const span=z*length*.379,width=z*(.29+.307*power);
+ c.lineCap='round';
  for(const side of [-1,1]){
-  for(let i=0;i<11;i++){
-   const t=i/11,f=(i+1)/11,edge=k=>side*width*Math.sqrt(k);
-   const ink=i%3?'#d9ffff':'#98f8ff';
-   c.globalAlpha=.92*(1-t*t);
-   const r=span*(.006+.011*power)*(1.12-t);
-   u.line(.31*z-t*span,edge(t),.31*z-f*span,edge(f),ink,1.56+r);
-   const k=(flow*.86+t)%1;
-   c.globalAlpha=.75*(1-k);
-   u.oval(.23*z-k*span,edge(k)*(.55+.5*sin(k*13+i)),z*(.055+.069*power),z*(.021+.04*power),'#b9f8ff')
+  const phase=flow*5+side;
+  const edge=t=>side*width*(Math.sqrt(t)+.046*sin(19*t-phase)+.023*sin(37*t-phase*.76));
+  // A translucent shoulder under the broken white edge, with a narrow
+  // bubble trail between the two arms. Keep the flat chart texture-free.
+  let x=.36*z,y=edge(0);
+  for(let i=0;i<12;i++){
+   const t=i/12,f=(i+1)/12,fade=1-t*t;
+   const xx=.36*z-span*f,yy=edge(f),foam=.5+.5*sin(24*t-phase);
+   const r=z*(.039+.067*power)*(.63+.53*foam)*(1-.47*t);
+   c.globalAlpha=.34*fade;
+   u.line(x,y-side*r*.48,xx,yy-side*r*.57,'#77e8f8',r*1.75);
+   c.globalAlpha=(.43+.54*foam)*fade;
+   u.line(x,y,xx,yy,'#eaffff',.72+r*.53);
+   const k=(flow*.42+t+.028*sin(i*3.6+side)+.054*side+1)%1;
+   const px=.27*z-k*span,py=edge(k)*(.49+.41*sin(k*11+i+side));
+   const bubble=z*(.009+.017*power)*(.53+.68*foam);
+   c.globalAlpha=.78*(1-k*k);
+   u.dot(px,py,bubble,'#d4ffff');
+   if(i%3===0)u.dot(px-2.2*bubble,py+side*bubble,bubble*.58,'#beefff');
+   x=xx;y=yy
   }
   if(!b.still)for(let j=0;j<6;j++){
-   const t=(flow*1.45+j/6)%1;
-   const splash=.17+.19*power+.24*Math.max(0,1-1.8*kick);
-   c.globalAlpha=sin(PI*t);u.dot(z*(.37-t*.55),side*z*(.124+splash*t*(j%2?.65:1)),z*(.018+.024*power),'#efffff')
+   const t=(flow*.92+j/6+side*.07+1)%1,h=sin(PI*t);
+   const splash=.19+.29*power+.22*Math.max(0,1-1.8*kick);
+   c.globalAlpha=h;
+   u.dot(z*(.4-t*(.46+.42*power)),side*z*(.084+splash*Math.sqrt(t)*(j%2?.68:1)),z*(.012+.017*power)*(.58+.42*h),'#f6ffff')
   }
  }
  c.restore()

@@ -1,7 +1,10 @@
-# 北港纪元 3D · 3.3.0
+# 北港纪元 3D · 3.4.0
 
-[历代试玩](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [上一版 v3.2.0](https://xyxjxyxj11-stack.github.io/northport-demo/versions/v3.2.0/) · [部署与联机](DEPLOY.md)
+[历代试玩](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [上一版 v3.3.0](https://xyxjxyxj11-stack.github.io/northport-demo/versions/v3.3.0/) · [部署与联机](DEPLOY.md)
 
+- **预判炮击**　在快局或经典局里连续答对 10 题，获得 1 枚炮弹。每满 10 题再得一枚，答错或跳过只清空本轮未满的进度。练习、战后回顾和旧版存档的连对数不计入炮弹。
+- 点「炮击」或按 C 进入瞄准，点海面、岛或船选一个固定落点，可改选。点「确认开炮」或按回车发射。按 Esc 或空格取消瞄准可以保留炮弹。3 个对局秒后按实际位置判定，击沉范围内最近的 1 艘敌舰，整备后可重新出航。前一发落弹后才能再开炮。
+- 对手只收到开炮警报和倒计时。可以改道、开顺风或按兵不动。标准和挑战人机会尝试规避，还会在你第一次开炮 6 秒后尝试一次示范反炮。轻松人机不会反炮。
 - 快局和经典局均可「造浪」。在对局里答对题，照常获得奖励，还能存 1 次造浪。点「立即造浪」或等对方冲岛再点底栏「造浪」，电脑也可按 W。
 - 中招后全屏晃动，包括舰船、岛屿、指令和题卡。按住时选项可能移动，松手以指尖下实际命中的目标为准，误答照常结算。敌舰在 4 个对局秒内减速 40%，中途出航也生效。两人可以同时出招，冷却各 14 个对局秒，期间答对仍可储存。练习和战后回顾不蓄浪。
 - 「标准」和「挑战」人机会在你先发浪至少 6 个对局秒后，趁你有船在航时反击。「轻松」人机不反击。在菜单关闭「画面晃动」或在系统中开启减弱动态效果，减速、计时与胜负规则不变。
@@ -64,6 +67,7 @@
 
 - 安装 Node.js 20+ 后运行 `pnpm install --frozen-lockfile`。执行 `pnpm build` 生成微信包和单文件 HTML。执行 `pnpm start` 运行本机联机服务。Windows 使用 `pnpm run package` 生成两个独立压缩包。
 - 运行 `node --test tests/*.test.js` 进行离线测试。附加浏览器回归脚本 `pnpm run test:browser` 与实速试玩 `pnpm run test:play` 需要 Chrome、Playwright 和 sharp。可通过 CHROME_PATH 指定浏览器路径。
+- 执行 `node tools/cannon-check.cjs` 在构建的 HTML 里连答 10 题、取消并重新瞄准，验证开炮和结算。可加试玩页 URL 作为参数。
 - 执行 `node tools/wave-check.cjs` 在构建的 HTML 里验证造浪、全屏移动、误答与恢复。测试用指尖停在 A、C 两行交界处的同一坐标，按下后等待 200 毫秒才松开。另有平面海图和减弱动态效果对照。
 - 执行 `pnpm run pages` 后运行 `pnpm run test:3d`，可检查日夜切换、六科模型动画、跟船、触屏旋转、缩放、指挥、存档与 WebGL 不可用时的兼容模式。复测旧存档时，运行 `node tools/scene-check.cjs build/pages/index.html qa/pages-2-0/index.html`，第二个文件是更新前备份的 2.0 页面。
 - 微信好友模式使用 [wx.connectSocket](https://developers.weixin.qq.com/minigame/dev/api/network/websocket/wx.connectSocket.html) 和 [wx.shareAppMessage](https://developers.weixin.qq.com/minigame/dev/api/share/wx.shareAppMessage.html)。接入时，将房间服务置于支持 HTTPS 和 WSS 的反向代理后面，配置小游戏域名，在 `src/wx-env.js` 设置公开的 HTTPS 服务根地址 SERVER，重新构建。演示服务是单进程内存房间，重启会清空未完成的联机房间。

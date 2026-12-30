@@ -1,5 +1,6 @@
 'use strict';
 const Wave=require('./wave');
+const Cannon=require('./cannon');
 // All time on this map is effective match time. A host advances the simulation
 // in fixed 200ms steps, whether it is a phone with a bot or a room server.
 const STEP=.2, NORMAL=900, EXTRA=180, END=NORMAL+EXTRA;
@@ -38,11 +39,13 @@ const TECH=[
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),other=p=>1-p;
 const dist=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*.57);
 const valid=(x,len)=>Number.isInteger(x)&&x>=0&&x<len;
+const after=(g,seconds)=>(g.tick+seconds*5)/5;
 function rnd(g){g.rng=(Math.imul(g.rng,1664525)+1013904223)>>>0;return g.rng/4294967296}
 function team(side){
  return {gold:260,wood:135,b:[0,0,0,0,0,0],build:null,tech:0,res:null,delivered:0,trade:0,
   market:5+side,hold:0,siege:0,bestSiege:0,launch:0,boostUntil:0,boostReady:0,
   waveCharge:0,waveReady:0,waveUntil:0,waveId:0,
+  cannonProgress:0,shells:0,shot:null,impact:null,
   challenges:0,correct:0,streak:0,quizWait:0,flotsam:0,moves:0,captures:0,retreats:0,totalGold:0,totalWood:0,
   spent:0,deliveryValue:0,income:[1.12,.6],block:false};
 }
@@ -103,14 +106,34 @@ function fireWave(g,p,counter=false){
  event(g,'wave',p,NAMES[p]+(counter?'反击造浪':'造浪')+' · 对方航速 −'+slow+'% '+Wave.DURATION+' 秒');
  return ''
 }
+// A shot stores a point on the chart, never a target ship. The last impact
+// stays available for a client that missed a frame or reconnected mid-flight.
+function launch(g,p,x,y,counter=false){
+ const a=g.players[p];
+ if(!counter)a.shells--;
+ const id=(a.impact?.id||0)+1;
+ a.shot={id,by:p,fired:g.t,until:after(g,Cannon.FLIGHT),x,y};
+ event(g,'cannon',p,Cannon.launchText(NAMES[p],counter));
+ if(p===0&&g.ai>0){
+  g.brain.dodgeAt=after(g,g.ai===1?.8:.4);
+  if(id===1)g.brain.cannonAt=after(g,6)
+ }
+}
 // Actions return errors instead of mutating the state on illegal commands.
 function issue(g,p,m){
  if(g.end)return '对局已结束';
  if(!valid(p,2)||!m||typeof m!=='object')return '无效指令';
  const a=g.players[p];
- if(g.quick&&!['move','boost','wave','surrender'].includes(m.kind))return '快局由港口自动建设';
+ if(g.quick&&!['move','boost','wave','cannon','surrender'].includes(m.kind))return '快局由港口自动建设';
  switch(m.kind){
   case 'wave':return fireWave(g,p);
+  case 'cannon':{
+   if(g.cannonEnabled===false)return '本房间未开启炮击';
+   if(Object.keys(m).length!==3||!Cannon.validAim(m.x,m.y))return '请指定海图上的落点';
+   if(a.shot)return '炮弹仍在飞行';
+   if(!Cannon.stock(g,p))return '连续答对 '+Cannon.REQUIRED+' 题可获得炮弹';
+   launch(g,p,m.x,m.y);return '';
+  }
   case 'move':{
    if(g.quick&&m.to===1-p)return '快局只争夺中间三座岛';
    if(!valid(m.to,nodes(g).length)||!(m.k===-1||valid(m.k,4)))return '请指定舰队和海岛';
@@ -171,19 +194,28 @@ function challenge(g,p,slot,ok,skip=false){
  a.challenges++;
  if(skip||!ok){
   a.streak=0;
+  if(g.cannonEnabled!==false)a.cannonProgress=0;
   if(!skip)a.quizWait=5;
   return {reward:skip?'':'答题冷却 5 秒',slot}
  }
  const {name,ship,work,seconds,coins}=bonus(g,p);
  a.correct++;a.streak=(a.streak||0)+1;
  if(g.waveEnabled!==false)a.waveCharge=1;
+ // Legacy streaks still count for the ordinary bonus, never for ammunition.
+ let shellEarned=false;
+ if(g.cannonEnabled!==false){
+  a.cannonProgress=Cannon.progress(g,p)+1;
+  if(a.cannonProgress===Cannon.REQUIRED){
+   shellEarned=true;a.cannonProgress=0;a.shells=Cannon.stock(g,p)+1
+  }
+ }
  if(ship)repair(g,ship,seconds);
  else if(work)work.left-=seconds;
  else if(coins)a.gold+=coins;
  else a.boostUntil=Math.max(a.boostUntil,g.t)+seconds;
  const value=coins?'+'+coins:seconds===0?'已满 20 秒':(ship||work?'−':'+')+Number(seconds.toFixed(1))+' 秒';
  const reward=(a.streak>1?a.streak+' 连对 · ':'')+name+' '+value;
- event(g,'reward',p,'挑战成功 · '+reward);return {reward,slot};
+ event(g,'reward',p,'挑战成功 · '+reward);return shellEarned?{reward,slot,shellEarned}:{reward,slot};
 }
 function income(g,p,dt){
  const a=g.players[p],r=g.ports,plus=a.tech>=3?1.2:1;
@@ -212,20 +244,43 @@ function income(g,p,dt){
  if(a.b[5]&&count(g,p)>=1)a.launch=Math.min(90,a.launch+dt);
  if(g.t>480&&count(g,p)>=2)a.hold=Math.min(240,a.hold+dt);
 }
+function sailDistance(g,s,dt){
+ const a=g.players[s.p];
+ // g.t is the END of this interval. Include the interval ending at
+ // waveUntil so a four-second wave slows exactly twenty movements.
+ const wave=g.t<=a.waveUntil?Wave.FACTOR:1;
+ return dt*(g.quick?.043:s.k%2===0?.029:.023)*(a.tech>=1?1.15:1)*(!g.quick&&g.ports[2].owner===s.p?1.18:1)*(g.t<a.boostUntil?1.7:1)*wave
+}
 function navigate(g,dt){
  for(const s of g.ships){
-  const a=g.players[s.p];
   if(s.back>0){repair(g,s,dt);continue}
   if(s.at<0){
    const v=nodes(g)[s.dest],d=dist(s,v);
-   // g.t is the END of this interval. Include the interval ending at
-   // waveUntil so a four-second wave slows exactly twenty movements.
-   const wave=g.t<=a.waveUntil?Wave.FACTOR:1;
-   const step=dt*(g.quick?.043:s.k%2===0?.029:.023)*(a.tech>=1?1.15:1)*(!g.quick&&g.ports[2].owner===s.p?1.18:1)*(g.t<a.boostUntil?1.7:1)*wave;
+   const step=sailDistance(g,s,dt);
    if(d<=step){s.at=s.dest;s.x=v.x;s.y=v.y}
    else{s.x+=(v.x-s.x)*step/d;s.y+=(v.y-s.y)*step/d}
   }
  }
+ // Resolve after the fifteenth movement but before counting island defenders.
+ if(g.cannonEnabled!==false)for(const a of g.players)if(a.shot&&g.t>=a.shot.until)land(g,a)
+}
+function retreat(g,s,reason){
+ const p=s.p,a=g.players[p],i=s.at;
+ s.hp=0;s.at=-2;s.dest=p;s.back=g.quick?10:a.b[4]?14:22;s.x=nodes(g)[p].x;s.y=nodes(g)[p].y;
+ a.retreats++;event(g,'retreat',p,FLEET[s.k]+reason+'，返回整备',i)
+}
+function land(g,a){
+ const {id,by,x,y}=a.shot;
+ let hit=null,nearest=Infinity;
+ for(const s of g.ships){
+  if(s.p!==1-by||s.back>0||s.at===-2||s.hp<=0)continue;
+  const d=dist(s,a.shot);
+  if(d<=Cannon.RADIUS+1e-12&&(d<nearest||d===nearest&&s.k<hit.k)){hit=s;nearest=d}
+ }
+ a.impact={id,by,at:g.t,x,y,k:hit?hit.k:-1,hitX:hit?hit.x:x,hitY:hit?hit.y:y};
+ a.shot=null;
+ if(hit)retreat(g,hit,'被击沉');
+ event(g,'impact',by,NAMES[by]+'炮击'+(hit?' · 击沉对方'+FLEET[hit.k]:'落空'))
 }
 function resolvePort(g,i,dt){
  const n=g.ports[i],fleets=[docked(g,0,i),docked(g,1,i)];
@@ -237,8 +292,7 @@ function resolvePort(g,i,dt){
    if(force[1-p]>0){
     const drain=force[1-p]*4.15/fleets[p].length*(a.tech>=2?.85:1)*(i===p?.67:1);
     s.hp-=dt*drain;
-    if(s.hp<=0){s.hp=0;s.at=-2;s.dest=p;s.back=g.quick?10:a.b[4]?14:22;s.x=nodes(g)[p].x;s.y=nodes(g)[p].y;
-     a.retreats++;event(g,'retreat',p,FLEET[s.k]+'士气耗尽，返回整备',i)}
+    if(s.hp<=0)retreat(g,s,'士气耗尽')
    }else if(i===p||n.owner===p){
     s.hp=Math.min(100,s.hp+dt*((i===p?3.8:1.5)+(a.b[4]===2?2.5:0)));
    }
@@ -273,6 +327,7 @@ function who(a){
 }
 function finish(g,w,reason,route){
  if(g.end)return;
+ for(const a of g.players)if(a.shot)a.shot=null;
  g.end={w,reason,route,score:[score(g,0),score(g,1)],parts:[measures(g,0),measures(g,1)],at:g.t};
 }
 function judge(g){
@@ -376,6 +431,39 @@ function classicStep(g){
  if(g.t===900)event(g,'phase',-1,'进入 3 分钟加时，仍可直接取胜');
  judge(g)
 }
+// React to the launch warning alone. Use existing moves and wind, leave
+// contested ports alone, and never inspect the player's incoming shot.
+function dodge(g){
+ const a=g.players[1],us=mines(g,1).filter(s=>!s.back);
+ if(g.t>=a.boostReady&&g.t>=a.boostUntil&&us.some(s=>s.at===-1)){
+  issue(g,1,{kind:'boost'});return
+ }
+ const free=us.filter(s=>s.at>=1&&g.ports[s.at].owner===1&&!g.ports[s.at].force[0]);
+ const fleet=free.find(s=>s.at===1)||free[0];
+ if(!fleet)return;
+ const to=[2,3,4].filter(i=>g.ports[i].owner!==1&&!us.some(s=>s.dest===i))
+  .sort((i,j)=>dist(fleet,nodes(g)[i])-dist(fleet,nodes(g)[j]))[0];
+ if(to!==undefined)issue(g,1,{kind:'move',k:fleet.k,to})
+}
+function botCannon(g){
+ const b=g.brain;
+ if(b.dodgeAt&&g.t>=b.dodgeAt){b.dodgeAt=0;dodge(g)}
+ // One demonstration per match, six seconds after the first human launch.
+ // If every ship is repairing, wait until a valid target returns to service.
+ if(!b.cannonAt||g.t<b.cannonAt||g.players[1].shot)return;
+ const active=mines(g,0).filter(s=>!s.back);
+ const target=active.find(s=>s.at>=2)||active.find(s=>s.at===-1)||active[0];
+ if(!target)return;
+ let {x,y}=target;
+ if(target.at===-1){
+  // Extrapolate the visible course at current speed. The player can still
+  // turn, accelerate or disrupt this estimate with a wave.
+  const v=nodes(g)[target.dest],d=dist(target,v);
+  const fraction=d?Math.min(1,sailDistance(g,target,Cannon.FLIGHT)/d):0;
+  x+=(v.x-x)*fraction;y+=(v.y-y)*fraction
+ }
+ b.cannonAt=0;launch(g,1,x,y,true)
+}
 function step(g,rate=1){
  if(g.end||rate<=0)return;
  g.t=++g.tick/5;
@@ -385,5 +473,6 @@ function step(g,rate=1){
  // rolling the bot RNG or fabricating a successful quiz answer.
  if(!g.end&&g.ai>0&&g.brain.waveAt&&g.t>=g.brain.waveAt&&!Wave.wait(g,1)&&
     g.ships.some(s=>s.p===0&&s.at===-1&&!s.back))fireWave(g,1,true);
+ if(!g.end&&g.ai>0&&g.cannonEnabled!==false&&(g.brain.dodgeAt||g.brain.cannonAt))botCannon(g)
 }
 module.exports={QUICK_TIME,QUICK_GOAL,QUICK_PORTS,nodes,STEP,NORMAL,END,EXTRA,VERSION,PORTS,NAMES,FLEET,ROUTES,METHODS,BUILDS,TECH,clamp,dist,create,issue,bonus,challenge,step,score,weighted,measures,judge,finish,canBuild,price,canStudy,aiAct,count,closest,mines,docked};

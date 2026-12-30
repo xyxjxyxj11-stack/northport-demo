@@ -4,7 +4,7 @@ const {Renderer}=require('./renderer');
 const {harborView}=require('./archipelago');
 const defaults=()=>({yaw:0,tilt:0,zoom:1,x:0,z:0,height:0,follow:null,heading:null,level:null});
 function lens(){return {...defaults(),fleet:[],stamp:null}}
-function active(a){return a.view==='battle'&&!a.overlay&&!a.pending&&!a.offline&&!a.status?.paused&&a.cam}
+function active(a){return a.view==='battle'&&!a.aim&&!a.overlay&&!a.pending&&!a.offline&&!a.status?.paused&&a.cam}
 function reset(a){Object.assign(a.lens,defaults());a.dirty=true}
 function bounds(v){
  const q=clamp((v.zoom-1)*1.65,0,1);

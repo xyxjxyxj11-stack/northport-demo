@@ -1,10 +1,11 @@
 'use strict';
 const crypto=require('node:crypto');
-const M=require('../src/sim'),B=require('../src/bank');
+const M=require('../src/sim'),B=require('../src/bank'),Cannon=require('../src/cannon');
 const {MATCH_VERSION}=require('../src/net');
+const versions=new Set([M.VERSION,M.VERSION+'.wave1',MATCH_VERSION]);
 const PROTECT=30000;
 const makeKey=()=>crypto.randomBytes(24).toString('hex');
-const allowed=new Set(['move','build','research','boost','route','surrender','wave']);
+const allowed=new Set(['move','build','research','boost','route','surrender','wave','cannon']);
 function seat(units){
  return {key:makeKey(),c:null,units:B.clean(units),ready:false,seq:0,ids:[],answers:[],spent:false,protect:0,missing:0};
 }
@@ -13,6 +14,19 @@ function until(r){return Math.max(0,...r.seats.map(s=>s?.protect||0))}
 function netInfo(r,now){
  const remain=r.game&&!r.game.end?Math.max(0,until(r)-now):0;
  return {paused:remain>0,remaining:Math.ceil(remain/1000),online:r.seats.map(s=>!!s?.c),spent:r.seats.map(s=>!!s?.spent)}
+}
+// All frame paths, including resume and protection, use the same seat view.
+// Allow-list launch data, keeping each side's own aim and past impacts intact.
+function stateFor(g,p){
+ if(g.cannonEnabled===false)return g;
+ const enemy=1-p,players=g.players.map(a=>({...a}));
+ if(players[enemy].shot){
+  const {id,by,fired,until}=players[enemy].shot;
+  players[enemy].shot={id,by,fired,until}
+ }
+ const log=g.log.map(e=>e.kind==='cannon'&&e.p===enemy?
+  {id:e.id,t:e.t,kind:e.kind,p:enemy,msg:Cannon.launchText(M.NAMES[enemy]),node:-1}:e);
+ return {...g,players,log}
 }
 function notify(c,m){if(c&&!c.gone)c.send(m)}
 function reject(c,msg,fatal=false,seq){
@@ -37,12 +51,12 @@ class Arena{
   for(let p=0;p<2;p++){
    const s=r.seats[p];
    if(!s.c)continue;
-   notify(s.c,{type:'frame',id:r.id,state:r.game,net,ids:s.ids,units:s.units,answers:s.answers,ack:s.seq});
+   notify(s.c,{type:'frame',id:r.id,state:stateFor(r.game,p),net,ids:s.ids,units:s.units,answers:s.answers,ack:s.seq});
   }
   r.sent=now;r.lastTick=r.game.tick;r.wasPaused=net.paused
  }
  connect(c,m,now){
-  if((m.v!==MATCH_VERSION&&m.v!==M.VERSION)||m.bank!==B.REV)return reject(c,'版本不一致，请刷新后重新加入',true);
+  if(!versions.has(m.v)||m.bank!==B.REV)return reject(c,'版本不一致，请刷新后重新加入',true);
   if(c.r)return reject(c,'已进入房间');
   let r,p;
   if(m.action==='host'){
@@ -91,6 +105,7 @@ class Arena{
    if(r.seats.every(x=>x?.c&&x.ready)){
     r.game=M.create(crypto.randomInt(0x100000000),-1,r.quick);
     if(r.v===M.VERSION)r.game.waveEnabled=false;
+    if(r.v!==MATCH_VERSION)r.game.cannonEnabled=false;
     for(let v of r.seats)v.ids=B.queue(v.units,crypto.randomInt(0x100000000));
     r.last=now;this.frame(r,now)
    }else this.lobby(r);
@@ -105,9 +120,11 @@ class Arena{
   if(r.game.end){this.frame(r,now);return}
   if(until(r)>now)return deny('掉线保护中，恢复后请再操作');
   if(!cmd||typeof cmd!=='object'||Array.isArray(cmd))return deny('无效的操作');
-  // Only {type, seq, cmd: {kind: 'wave'}}. The seat and simulation own
-  // targeting, charge, strength and both deadlines.
-  if(cmd.kind==='wave'&&(r.v!==MATCH_VERSION||Object.keys(m).length!==3||Object.keys(cmd).length!==1))return deny('无效的造浪指令');
+  // The sender supplies only a normalized point for a cannon, nothing for
+  // waves. The room owns seat, inventory, target resolution and deadlines.
+  if(cmd.kind==='wave'&&(r.v===M.VERSION||Object.keys(m).length!==3||Object.keys(cmd).length!==1))return deny('无效的造浪指令');
+  if(cmd.kind==='cannon'&&(r.v!==MATCH_VERSION||Object.keys(m).length!==3||Object.keys(cmd).length!==3||
+    !Cannon.validAim(cmd.x,cmd.y)))return deny('无效的开炮指令');
   let err='';
   if(cmd.kind==='answer'){
    const {slot,pick}=cmd;

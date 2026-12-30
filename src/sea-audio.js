@@ -2,7 +2,9 @@
 // Mono one-shots. Mix the layers into one reusable buffer per cue so
 // individual chain links, droplets and hull knocks never cost extra voices.
 const RATE=22050,TAU=2*Math.PI,QUIET=.4;
-const length={anchor:.79,wake:.68,gust:.56,impact:.43,surge:.58,breaker:.66};
+const length={anchor:.79,wake:.68,gust:.56,impact:.43,surge:.58,breaker:.66,
+ cannon:.68,incoming:.46,sinking:.78,splash:.62};
+const priority={splash:1,cannon:2,sinking:3,incoming:4};
 const frames=name=>Math.round(RATE*length[name]);
 function render(context,name){
  const out=context.createBuffer(1,frames(name),RATE),samples=out.getChannelData(0);
@@ -71,6 +73,47 @@ function render(context,name){
   wash(0,.132,.27,.002,.62,-.37);
   ring(.057,.134,.084,217);
   spray(.025,.405,.173)
+ }else if(name==='cannon'){
+  // Powder crack, barrel resonance and a low rolling echo off the water.
+  wash(0,.086,.14,.001,.85,-.76);
+  wash(.004,.54,.322,.009,.177,-.142);
+  layer(.004,.582,(t,f)=>{
+   const phase=TAU*(74*t+4.7*(1-Math.exp(-32*t)));
+   return .121*Math.exp(-4.6*f)*(Math.sin(phase)+.28*Math.sin(phase*2.01))
+  });
+  ring(.014,.287,.043,231,-127);
+  wash(.113,.521,.33,.008,.151,-.113);
+  ring(.123,.51,.063,122,-77);
+  wash(.236,.444,.212,.019,.13,-.087)
+ }else if(name==='incoming'){
+  // Identical mono signal for every bearing. Two short rising siren pulses.
+  for(const at of [0,.239]){
+   layer(at,.192,(t,f)=>{
+    const phase=TAU*t*(565+175*f),env=Math.min(1,t/.017,(1-f)*3);
+    return env*(.068*Math.sin(phase)+.023*Math.sin(phase*2.014))
+   });
+   wash(at+.013,.208,.057,.026,.305,-.194)
+  }
+ }else if(name==='sinking'){
+  // Splintering planks give way in steps, followed by a descending hull groan.
+  for(const [at,hz] of [[0,428],[.041,253],[.119,191]]){
+   wash(at,.088,.164,.002,.64,-.57);
+   ring(at,.24,.069,hz,-.71*hz);
+   ring(at+.003,.137,.036,hz*2.71,-hz)
+  }
+  ring(.006,.436,.111,127,-93);
+  layer(.101,.53,(t,f)=>.069*Math.sin(Math.PI*f)**2*Math.sin(TAU*t*(216-92*f)+.53*Math.sin(48*t)));
+  spray(.174,.606,.164);
+  wash(.216,.563,.263,.055,.143,-.105)
+ }else if(name==='splash'){
+  // A single tall plume, with lighter droplets pattering back into the sea.
+  ring(0,.226,.107,411,-335);
+  ring(.032,.25,.097,212,446);
+  wash(.018,.33,.205,.043,.282,-.197);
+  spray(.074,.546,.205);
+  wash(.09,.51,.255,.097,.345,-.184);
+  ring(.116,.144,.059,439,1190);
+  ring(.226,.176,.049,616,1437)
  }else if(name==='surge'){
   // A rising sheet of water curls over and breaks into receding droplets.
   wash(0,.49,.42,.184,.08,.39);
@@ -142,7 +185,7 @@ function audioKit(open,make,hidden){
   }catch(_){}
   return waveGain||ctx.destination
  }
- function bufferFor(name,wave){
+ function bufferFor(name,duck){
   if(buffers[name])return buffers[name];
   // Keep the original 220 KiB PCM budget. Drop only idle buffers, oldest first.
   const keys=Object.keys(buffers).sort((a,b)=>last[a]-last[b]);
@@ -153,8 +196,8 @@ function audioKit(open,make,hidden){
    if(!voices.has(k)){delete buffers[k];count-=frames(k)}
   }
   const buffer=render(ctx,name);
-  // Some WeChat hosts expose buffers but no gain node. Keep water quiet there.
-  if(wave&&!waveGain){
+  // Some WeChat hosts expose buffers but no gain node. Protect quiz audio there.
+  if(duck&&!waveGain){
    const data=buffer.getChannelData(0);
    for(let i=0;i<data.length;i++)data[i]*=QUIET
   }
@@ -164,7 +207,9 @@ function audioKit(open,make,hidden){
   if(!ctx)prepare();
   if(!unavailable&&(!ctx||ctx.state&&ctx.state!=='running'))return;
   const now=ctx?.currentTime??Date.now()/1000;
-  if(now-last[name]<length[name])return;
+  // Shells are already deduplicated by id. At 8x the next shell can land
+  // before the preceding tail decays, so replace it rather than miss a cue.
+  if(!priority[name]&&now-last[name]<length[name])return;
   last[name]=now;
   if(unavailable)return fallback[name];
   // A missed ended callback on an older host must not consume a voice forever.
@@ -174,10 +219,17 @@ function audioKit(open,make,hidden){
   if(voices.size>=3){
    if(voices.has('wake'))stop('wake');
    else if(wave&&voices.has('gust'))stop('gust');
+   else if(priority[name]){
+    let drop=name;
+    for(const k of voices.keys())if((priority[k]||0)<(priority[drop]||0))drop=k;
+    if(drop===name)return;
+    stop(drop)
+   }
    else return
   }
   try{
-   const output=wave?waveOutput():ctx.destination,buffer=bufferFor(name,wave);
+   const duck=wave||!!priority[name];
+   const output=duck?waveOutput():ctx.destination,buffer=bufferFor(name,duck);
    const s=ctx.createBufferSource();s.buffer=buffer;
    voices.set(name,s);s.onended=()=>end(name,s);
    s.connect(output);s.start(0)
@@ -200,7 +252,9 @@ function audioKit(open,make,hidden){
     if(gain.setTargetAtTime)gain.setTargetAtTime(level,ctx.currentTime,.009);
     else gain.value=level
    }catch(_){
-    try{gain.value=level}catch(_){stop('surge');stop('breaker')}
+    try{gain.value=level}catch(_){
+     for(const k of voices.keys())if(k==='surge'||k==='breaker'||priority[k])stop(k)
+    }
    }
   },
   clearSea,
@@ -220,6 +274,38 @@ function audioKit(open,make,hidden){
  }
 }
 
+// Each player owns a sequence. A merged frame may contain the last impact
+// and the next launch, or skip flight entirely. Never infer a target from it.
+function cannonAudio(a,prev,silent){
+ const g=a.sim;
+ if(g.cannonEnabled===false)return false;
+ let fire=false,warning=false,sink=false,splash=false;
+ for(let i=0;i<2;i++){
+  const {shot,impact}=g.players[i];
+  if(impact&&impact.by===i&&impact.id>prev.landed[i]&&impact.at<=g.t){
+   prev.landed[i]=impact.id;
+   prev.fired[i]=Math.max(prev.fired[i],impact.id);
+   // The last impact persists in saves. Age out old reports but allow one
+   // slow frame at the fastest local simulation speed.
+   if(g.t-impact.at<Math.max(1,.5*(a.speed||1))){
+    if(impact.k>=0)sink=true;else splash=true
+   }
+  }
+  if(shot&&shot.by===i&&shot.id>prev.fired[i]&&shot.fired<=g.t){
+   prev.fired[i]=shot.id;
+   if(shot.until>g.t){
+    if(i===a.side)fire=true;else warning=true
+   }
+  }
+ }
+ if(silent)return false;
+ if(warning)a.kit.sfx('incoming');
+ if(fire)a.kit.sfx('cannon');
+ if(sink)a.kit.sfx('sinking');
+ if(splash)a.kit.sfx('splash');
+ return warning||fire||sink||splash
+}
+
 // Observe authoritative state, including accepted online moves. Only compare
 // snapshots in one uninterrupted round. A rejoin/resume seeds a silent baseline.
 function syncAudio(a,fresh=false){
@@ -236,7 +322,7 @@ function syncAudio(a,fresh=false){
  if(!sameRound||fresh){
   if(prev&&!prev.silent&&!held)a.kit.clearSea?.();
   // A reconnect may first deliver a pre-cast frame of the same round.
-  if(!sameRound||!a.netPlay)prev=a.seaSound={side,round:a.roundId};
+  if(!sameRound||!a.netPlay)prev=a.seaSound={side,round:a.roundId,fired:[0,0],landed:[0,0]};
   prev.silent=true
  }
  // A network seat can be restored before its first authoritative frame.
@@ -251,8 +337,9 @@ function syncAudio(a,fresh=false){
  if(g.tick<prev.tick||g.serial<prev.serial||hits<prev.hits||sent<prev.sent)return;
  const hit=hits>prev.hits&&mine.waveUntil>g.t,cast=sent>prev.sent&&other.waveUntil>g.t;
  prev.tick=g.tick;prev.serial=g.serial;prev.hits=hits;prev.sent=sent;
+ if(!silent)a.kit.quietWaves?.(a.overlay==='quiz');
+ const cannon=cannonAudio(a,prev,silent||prev.silent);
  if(silent)return;
- a.kit.quietWaves?.(a.overlay==='quiz');
  let docked=0,moving=0,contest=0;
  for(const s of g.ships){
   if(s.p!==side||s.back)continue;
@@ -273,7 +360,7 @@ function syncAudio(a,fresh=false){
  if(boost)a.kit.sfx('gust');
  if(clash)a.kit.sfx('impact');
  // Use wall time so an 8x battle and four sailing ships still share one wake.
- if(!moving||!prev.moving||launch||boost||clash||hit||cast||a.overlay)prev.next=a.time+1.9;
+ if(!moving||!prev.moving||launch||boost||clash||hit||cast||cannon||a.overlay)prev.next=a.time+1.9;
  else if(a.time>=prev.next){
   a.kit.sfx('wake');prev.next=a.time+3.1+(g.tick%7)*.17
  }

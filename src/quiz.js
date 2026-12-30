@@ -2,18 +2,20 @@
 const {C,clock}=require('./paint'),B=require('./bank'),M=require('./sim');
 const {forecast,submit,received}=require('./award');
 const Wave=require('./wave'),{waveButton,effect:waveEffect}=require('./wave-hud');
+const {REQUIRED,progress}=require('./cannon'),{cannonCard}=require('./cannon-hud');
 function quiz(a){
  const u=a.ui,t=a.question,q=t.q,meta=B.UNITS[q.unit],r=t.result,live=!t.practice;
  // Only a confirmed answer in the active match can spend the stored wave.
  // Drills and the round log may carry a real, previously correct answer.
- const battle=live&&!q.advanced&&a.view==='battle'&&!a.sim.end&&a.sim.waveEnabled!==false&&!a.offline&&!a.pending&&!a.status?.paused;
+ const active=live&&!q.advanced&&a.view==='battle'&&!a.sim.end&&!a.offline&&!a.pending&&!a.status?.paused;
+ const battle=active&&a.sim.waveEnabled!==false,showGun=active&&a.sim.cannonEnabled!==false;
  const stored=battle&&Wave.charged(a.sim,a.side);
  const showWave=stored&&r?.ok&&r.pick>=0&&!a.pendingAnswer&&!a.pendingWave;
  const width=u.w-2*a.safe;
  const small=a.scalex<.8,big=small?1.14:1;
  const h=Math.min(581,u.h-28-a.top-a.bottom),compact=h<525;
  const cardWidth=compact?Math.min(884,width*.69):Math.min(824,width*.62);
- const w=Math.min(width-56,live?Math.max(656,cardWidth):732*big);
+ const w=Math.min(width-(showGun?224:56),live?Math.max(656,cardWidth):732*big);
  const split=live||u.live&&width-w>=189;
  const x=split?u.w-w-21-a.safe:(u.w-w)/2,y=(u.h-h+a.top-a.bottom)/2;
  const l=x+27,right=x+w-27,inside=w-54,bot=y+h-23,reward=received(t);
@@ -21,15 +23,16 @@ function quiz(a){
  if(split&&u.live){
   const cx=(x+a.safe)/2,span=x-a.safe-37;
   const size=Math.min(live?221:312,span*.784,h*(live?.394:.523));
-  const cy=y+h*(live?.379:.473);
+  const cy=y+h*(showGun?.358:live?.379:.473);
   u.oval(cx,cy,size*.638,size*.656,'rgba(5,28,48,.78)','rgba(125,216,213,.47)',1.2);
   u.exhibitAt('subject'+meta.subject,cx,cy,size);
-  const ty=cy+size*.66+25;
-  const color=r?.ok?C.mint:C.gold;
-  const label=r?.ok?(reward||'回答正确'):meta.en+'  ·  '+meta.code;
-  const bw=Math.min(span-8,Math.max(label.length*16+36,183));
-  u.round(cx-bw/2,ty-19,bw,38,19,'rgba(5,25,44,.94)',color);
-  u.text(label,cx,ty,17*big,color,'center',true,bw-22);
+  if(!showGun){
+   const ty=cy+size*.66+25,color=r?.ok?C.mint:C.gold;
+   const label=r?.ok?(reward||'回答正确'):meta.en+'  ·  '+meta.code;
+   const bw=Math.min(span-8,Math.max(label.length*16+36,183));
+   u.round(cx-bw/2,ty-19,bw,38,19,'rgba(5,25,44,.94)',color);
+   u.text(label,cx,ty,17*big,color,'center',true,bw-22)
+  }
   if(r?.ok){
    u.arc(cx,cy,size*.66,.31,C.gold,2.8,u.t*2);
    u.arc(cx,cy,size*.66,.31,C.aqua,2.8,u.t*2+Math.PI)
@@ -37,7 +40,8 @@ function quiz(a){
  }
  if(live){
   const lx=a.safe+24,span=x-lx-18,mid=lx+span/2;
-  u.hit('fold',0,0,x,u.h,()=>a.close(),'收起题卡');
+  const ammo=showGun?cannonCard(a,mid,bot-87,span,big):'';
+  u.hit('fold',0,0,x,u.h,()=>a.close(),ammo?'收起题卡 · '+ammo:'收起题卡');
   u.round(lx,bot-75,span,75,10,'rgba(6,28,46,.91)','#9abaaf');
   const time=clock((a.sim.quick?M.QUICK_TIME:a.sim.t>=M.NORMAL?M.END:M.NORMAL)-a.sim.t);
   const hit=battle?Math.ceil(Wave.left(a.sim,a.side)):0;
@@ -49,9 +53,15 @@ function quiz(a){
  // Keep both actions to the left of the WeChat capsule on short displays.
  const inset=y+15<a.top+74?(a.extra||0):0,translateW=inside-inset<500?96:132;
  const titleW=inside-inset-translateW-133;
- u.panel(x,y,w,h);if(!u.model('subject'+meta.subject,l+18,y+40,48))u.icon(8,l+18,y+40,46);
- u.text(meta.name+'  '+meta.code+'   ·   '+q.topic,l+49,y+28,19*big,C.gold,'left',true,titleW);
- u.text(q.advanced?'战后进阶   /   IAL':live?'学科挑战   ·   第 '+(t.slot+1)+' 题':'短题练习   /   IAL',l+49,y+54,15.5*big,C.soft,'left',false,titleW);
+ u.panel(x,y,w,h);
+ if(showGun&&titleW<184){
+  u.text(meta.name+' '+meta.code+' · 第 '+(t.slot+1)+' 题',l,y+28,18*big,C.gold,'left',true,titleW+49);
+  u.text(q.topic,l,y+54,16.5*big,C.soft,'left',false,titleW+49)
+ }else{
+  if(!u.model('subject'+meta.subject,l+18,y+40,48))u.icon(8,l+18,y+40,46);
+  u.text(meta.name+'  '+meta.code+'   ·   '+q.topic,l+49,y+28,19*big,C.gold,'left',true,titleW);
+  u.text(q.advanced?'战后进阶   /   IAL':live?'学科挑战   ·   第 '+(t.slot+1)+' 题':'短题练习   /   IAL',l+49,y+54,15.5*big,C.soft,'left',false,titleW)
+ }
  u.button('translate',t.translation?'收起翻译':'中文翻译',right-inset-70-translateW,y+15,translateW,50,()=>{t.translation=!t.translation},{size:17*big,on:t.translation});
  u.roundBtn('close',live?'drop':'x',right-inset-17,y+40,24,()=>a.close(),live?'收起题卡':'关闭题卡');
  u.rule(l,y+77,inside,'#a7976b');
@@ -115,7 +125,8 @@ function quiz(a){
   if(live&&!a.pendingAnswer){
    const wave=battle?(stored?'   ·   造浪已满 1/1':'   ·   可手动造浪'):'';
    u.text('现在答对    '+forecast(a.sim,a.side).label+wave,l,bot-38,17*big,C.gold,'left',true,inside-175);
-   u.text('连对有加成，答错冷却 5 秒',l,bot-13,15.5*big,C.soft,'left',false,inside-175)
+   const bonus=!showGun?'连对有加成':progress(a.sim,a.side)===REQUIRED-1?'再答对 1 题得炮弹':'连对 '+REQUIRED+' 题得 1 枚炮弹';
+   u.text(bonus+'   ·   答错冷却 5 秒',l,bot-13,15.5*big,C.soft,'left',false,inside-175)
   }else u.text(a.pendingAnswer?'等待服务器判定…':'自由练习，作答后查看中文解析。',l,bot-20,16*big,C.soft,'left',false,inside-175);
   u.button('skip',live?'跳过本题':t.back?'返回列表':'换一题',right-143,bot-45*big,143,45*big,()=>{
    if(a.pendingAnswer)return;

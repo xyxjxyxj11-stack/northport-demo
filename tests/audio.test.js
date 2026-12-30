@@ -131,6 +131,78 @@ test('pause, hide, mute, reconnect and leaving battle cannot replay water from s
   if(key!=='offline'){cast(a.sim,1);syncAudio(a);assert.deepEqual(events,['breaker'],key)}
  }
 });
+const shell=(g,p,hit=true)=>{
+ const {x,y}=hit?M.nodes(g)[1-p]:{x:.5,y:.99};
+ return {kind:'cannon',x,y}
+};
+function fire(g,p,hit=true){
+ g.players[p].shells++;
+ assert.equal(M.issue(g,p,shell(g,p,hit)),'')
+}
+function advance(g,n=15){for(let j=0;j<n;j++)M.step(g)}
+test('only an accepted shot fires, with distinct hit and miss cues on the fifteenth tick',()=>{
+ for(const quick of [true,false]){
+  const {a,events,run}=round(quick),g=a.sim;
+  a.cmd(shell(g,0));assert.deepEqual(events,[]);
+  for(let slot=0;slot<10;slot++)assert.ok(M.challenge(g,0,slot,true));
+  run(.2);events.length=0; // Let quick-mode shipbuilding finish before firing.
+  const {x,y}=shell(g,0);
+  a.startAim();a.cancelAim();a.startAim();Object.assign(a.aim,{x,y});
+  a.fireCannon(x,y+.1);assert.deepEqual(events,[]);
+  assert.equal(a.fireCannon(x,y),true);a.cmd(shell(g,0));run(2.8);
+  assert.deepEqual(events,['cannon']);run(.2);syncAudio(a);
+  assert.equal(g.players[0].impact.k,0);assert.deepEqual(events,['cannon','sinking']);
+  fire(g,1,false);syncAudio(a);run(3);syncAudio(a);
+  assert.deepEqual(events,['cannon','sinking','incoming','splash'])
+ }
+});
+test('both seats can fire with the same id, even with redacted aim, merged snapshots and rollback',()=>{
+ const {a,events}=round();a.room='123456';a.netPlay=true;a.side=1;
+ const g=M.create(31,-1,false),frame=(state=g,paused=false)=>{
+  state=structuredClone(state);
+  const s=state.players[0].shot;
+  if(s){delete s.x;delete s.y}
+  a.remoteFrame({id:'salvo',state,answers:[],units:[],ids:[],net:{paused}})
+ };
+ M.step(g);frame();events.length=0;
+ a.cmd(shell(g,1));frame();assert.deepEqual(events,[]);
+ fire(g,0);fire(g,1,false);const flight=structuredClone(g);
+ frame();frame();assert.deepEqual(events,['incoming','cannon']);
+ advance(g);frame();frame(flight);frame();
+ assert.deepEqual(events,['incoming','cannon','sinking','splash']);
+ events.length=0;fire(g,0,false);advance(g);fire(g,0);frame();frame();
+ assert.deepEqual(events,['incoming','splash']);
+ events.length=0;a.offline=true;syncAudio(a);a.offline=false;
+ frame(flight);frame();advance(g);frame(g,true);frame();frame();
+ assert.deepEqual(events,[]);
+ fire(g,1,false);advance(g,26);frame();assert.deepEqual(events,[]);
+ fire(g,1);frame();assert.deepEqual(events,['cannon'])
+});
+test('silent baselines consume skipped launches and impacts but keep the next shell audible',()=>{
+ for(const key of ['pause','quit','help','hidden','sound','end','fresh']){
+  const {a,events}=round(),g=a.sim;
+  if(key==='sound')a.pref.sound=false;
+  else if(key==='hidden')a.hidden=true;
+  else if(key==='end')a.view='result';
+  else if(key!=='fresh')a.overlay=key;
+  syncAudio(a);fire(g,1);syncAudio(a,key==='fresh');advance(g);syncAudio(a,key==='fresh');
+  a.hidden=false;a.view='battle';a.pref.sound=true;a.overlay='';syncAudio(a);
+  assert.deepEqual(events,[],key);
+  fire(g,1,false);syncAudio(a);a.pop('pause');a.close();syncAudio(a);advance(g);syncAudio(a);
+  assert.deepEqual(events,['incoming','splash'],key)
+ }
+});
+test('8x catch-up gives each new impact one cue without keeping unbounded event history',()=>{
+ const {a,events}=round(false),g=a.sim;a.speed=8;
+ for(let i=0;i<160;i++){
+  fire(g,0,false);syncAudio(a);advance(g,14);syncAudio(a);
+  advance(g,18);for(let j=0;j<40;j++)syncAudio(a)
+ }
+ assert.deepEqual(events,Array(160).fill(['cannon','splash']).flat());
+ assert.deepEqual(a.seaSound.fired,[160,0]);assert.deepEqual(a.seaSound.landed,[160,0]);
+ g.cannonEnabled=false;g.players[1].shot={id:1,by:1,fired:g.t,until:g.t+3};
+ syncAudio(a);assert.equal(events.length,320)
+});
 function mixer(state='running'){
  const clips=[],buffers=[],sources=[],contexts=[];
  const open=()=>{
@@ -217,16 +289,43 @@ test('waves share three voices, keep quiz feedback audible and release the gain 
 });
 test('WeChat without gain uses quiet PCM and missing or suspended Web Audio leaves quiz clips alone',()=>{
  const limited=mixer();limited.kit.unlock(true);
- for(const n of ['surge','breaker'])limited.kit.sfx(n);
- assert.equal(limited.buffers.length,2);
- for(const {data} of limited.buffers){
+ const cues=['surge','breaker','cannon','incoming','sinking','splash'];
+ for(const n of cues){limited.kit.sfx(n);limited.contexts[0].currentTime++}
+ assert.equal(limited.buffers.length,cues.length);
+ for(const [i,{data}] of limited.buffers.entries()){
   const peak=data.reduce((m,x)=>Math.max(m,Math.abs(x)),0);
-  assert.ok(peak>.03&&peak<.08)
+  assert.ok(peak>.03&&peak<(i<2?.08:.1))
  }
  for(const state of ['missing','suspended','running']){
   const {kit,contexts,clips,sources}=mixer(state);kit.unlock(true);
   if(state==='running')contexts[0].createBuffer=()=>{throw Error('unsupported')};
-  kit.sfx('coin');kit.sfx('surge');kit.sfx('breaker');kit.sfx('no');
+  kit.sfx('coin');for(const n of cues)kit.sfx(n);kit.sfx('no');
   assert.deepEqual(clips,['tide','coin','no']);assert.equal(sources.length,0)
  }
+ const silent=audioKit(()=>undefined,()=>{throw Error('no clip support')},()=>false);
+ silent.sound(true);silent.unlock(true);for(const n of cues)silent.sfx(n);
+ silent.holdSound(true);silent.sound(false)
+});
+test('artillery protects warnings, reuses short mono buffers, ducks under quiz clips and releases on pause',()=>{
+ const {kit,contexts,sources,buffers,clips}=mixer(),{a}=round();
+ kit.unlock(true);a.kit=kit;
+ const ctx=contexts[0],bus={gain:{},connect(){},disconnect(){this.disconnected=true}};
+ ctx.createGain=()=>bus;
+ for(const n of ['anchor','impact','gust','splash','cannon','sinking','incoming'])kit.sfx(n);
+ assert.equal(sources.length,7);assert.ok(sources.slice(0,4).every(s=>s.disconnected&&!s.live));
+ assert.ok(sources.slice(-3).every(s=>s.live&&s.out===bus));
+ assert.equal(bus.gain.value,1);a.ask();assert.equal(bus.gain.value,.4);
+ ctx.currentTime=.375;kit.sfx('coin');kit.sfx('cannon');kit.sfx('splash');
+ assert.equal(sources.length,8);assert.equal(sources[7].buffer,sources[4].buffer);
+ assert.equal(sources.filter(s=>s.live).length,3);assert.deepEqual(clips,['tide','coin']);
+ const peaks=buffers.map(({data,ch,rate})=>{
+  assert.equal(ch,1);assert.equal(rate,22050);assert.ok(data.length/rate<.81);
+  assert.equal(data[0],0);assert.equal(data.at(-1),0);
+  return data.reduce((m,x)=>Math.max(m,Math.abs(x)),0)
+ });
+ assert.ok(peaks.slice(-4).every(v=>v>.09&&v<.27));
+ assert.ok(peaks.sort((x,y)=>y-x).slice(0,3).reduce((a,b)=>a+b)<1);
+ assert.ok(buffers.slice(-4).reduce((sum,b)=>sum+b.data.byteLength,0)<=220*1024);
+ a.close();assert.equal(bus.gain.value,1);
+ a.pop('pause');assert.ok(bus.disconnected&&ctx.closed&&sources.every(s=>s.disconnected))
 });

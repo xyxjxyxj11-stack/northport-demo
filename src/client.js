@@ -5,6 +5,7 @@ const {Learner}=require('./learner'),{Link}=require('./net');
 const {render}=require('./screens');
 const lens=require('./lens');
 const W=require('./wave'),waveView=require('./wave-view');
+const cannon=require('./cannon'),cannonFx=require('./cannon-fx');
 const {syncAudio}=require('./sea-audio');
 function seed(){return (Math.random()*0xffffffff)>>>0}
 class Client{
@@ -40,6 +41,7 @@ class Client{
   waveView.begin(this);
   if(this.waveTransform||dx||dy)waveView.track(this,zones,dx,dy);
   render(this);
+  if(this.view==='battle')cannonFx.alert(this);
   waveView.finish(this);
   if(this.focused){const z=u.zones.find(i=>i.id===this.focused);if(z)u.round(z.x,z.y,z.w,z.h,7,null,'#fff3bc',3)}
   if(this.kit.showLayout)this.kit.showLayout(u.zones,this.view+'/'+this.overlay)
@@ -58,7 +60,7 @@ class Client{
   // Keep normal drag cancellation and never carry touches into another panel.
   const swept=start&&(this.waveTransform||start.wave)&&this.view==='battle'&&start.overlay===this.overlay&&
    Math.hypot(x-start.x,y-start.y)<12&&(!this.overlay||this.overlay==='quiz');
-  if(prior.id===z.id||swept)this.activate(z);
+  if(prior.id===z.id||(swept&&z.id!=='cannonFire'))this.activate(z);
  }
  activate(z){if(!z)return;this.note=null;this.kit.sfx('tap');z.fn();this.paint()}
  byId(id){this.activate(this.ui.zones.find(z=>z.id===id))}
@@ -66,6 +68,7 @@ class Client{
  key(k){
   if(k==='Escape'){
    if(this.overlay){if(this.overlay==='offline')return false;this.close()}
+   else if(this.aim)this.cancelAim();
    else if(this.view==='battle')this.pop('pause');
    else if(this.view==='prepare'||this.view==='journal'||this.view==='join')this.home();
    this.dirty=true;return true
@@ -78,17 +81,22 @@ class Client{
   if(this.overlay==='quiz'&&k.toLowerCase()==='w'&&this.question?.result?.ok){this.byId('wave');return true}
   if(this.overlay==='quiz'&&/^[a-dA-D]$/.test(k)){this.byId('option'+(k.toUpperCase().charCodeAt(0)-65));return true}
   if(this.view==='battle'&&!this.overlay){
+   if(this.aim){
+    if(k==='Enter'&&cannon.validAim(this.aim.x,this.aim.y))this.byId('cannonFire');
+    else if(k===' ')this.cancelAim();
+    return true
+   }
    if(this.cam&&(k==='0'||k==='Home')){lens.reset(this);return true}
    if(this.cam&&['+','=','-'].includes(k)){lens.zoom(this,this.lens.zoom*(k==='-'?.759:1.32));return true}
    if(this.cam&&['ArrowLeft','ArrowRight'].includes(k)){this.lens.yaw+=k==='ArrowLeft'?.195:-.195;this.dirty=true;return true}
    if(/^[1-4]$/.test(k)){this.byId('ship'+(Number(k)-1));return true}
-   const action=({' ':'pause',q:'challenge',b:'build',r:'tech',f:'boost',w:'wave',s:'speed'})[k.toLowerCase()];
+   const action=({' ':'pause',q:'challenge',b:'build',r:'tech',f:'boost',w:'wave',c:'cannon',s:'speed'})[k.toLowerCase()];
    if(action){this.byId(action);return true}
   }return false
  }
  visible(state){
   this.hidden=!state;syncAudio(this);
-  if(!state){if(this.sim)waveView.seed(this);this.backup();if(this.kit.wx)this.net.hide();return}
+  if(!state){if(this.sim){waveView.seed(this);cannonFx.seed(this)}this.backup();if(this.kit.wx)this.net.hide();return}
   this.last=Date.now();this.net.received=this.last;this.net.show();this.learn.sync();this.resize()
  }
  backup(){
@@ -124,7 +132,7 @@ class Client{
  }
  toast(msg,type='normal',seconds=2.7){this.note={msg,type,until:this.time+seconds};this.dirty=true}
  home(){
-  this.net.stop(true);this.netPlay=false;this.status=null;this.sim=null;this.view='home';this.overlay='';this.question=null;this.pending='';this.note=null;this.speed=1;syncAudio(this);
+  this.net.stop(true);this.netPlay=false;this.status=null;this.sim=null;this.aim=this.aimView=this.cannonScene=null;this.view='home';this.overlay='';this.question=null;this.pending='';this.note=null;this.speed=1;syncAudio(this);
  }
  pop(name){if(name==='pause')this.backup();if(name==='help')this.helpBack=this.overlay==='pause';this.overlay=name;this.note=null;this.down=null;this.dirty=true;if(name==='help')this.help=0;syncAudio(this)}
  close(){
@@ -169,7 +177,8 @@ class Client{
   this.selected=-1;this.overlay='';this.view='battle';this.note=null;
   this.acc=0;this.last=Date.now();this.question=null;this.page=0;this.latest=this.sim.serial;this.finished=false;this.pendingAnswer=false;
   this.replay=[];this.indicators=[];this.dirty=true;this.snapOld=null;this.snapAt=Date.now();
-  this.pendingWave=0;this.waitSeaFrame=false;waveView.seed(this);
+  this.aim=this.aimView=null;this.pendingCannon=0;this.pendingWave=0;this.waitSeaFrame=false;
+  waveView.seed(this);cannonFx.seed(this);
   syncAudio(this,true);
   if(!this.sim.tick&&!this.sim.players[this.side].moves&&!this.sim.players.some(p=>p.waveId))this.kit.sfx('sail')
  }
@@ -198,9 +207,10 @@ class Client{
   const resume=this.waitSeaFrame;
   this.waitSeaFrame=false;
   if(this.pendingWave&&m.ack>=this.pendingWave)this.pendingWave=0;
+  if(this.pendingCannon&&m.ack>=this.pendingCannon)this.pendingCannon=0;
   if(fresh)this.setup();
   else{
-   if(resume)waveView.seed(this);
+   if(resume){waveView.seed(this);cannonFx.seed(this);this.cancelAim()}
    this.snapOld=prev;this.snapAt=Date.now();syncAudio(this,!!resume);this.checkEvents()
   }
   this.answers=m.answers;
@@ -223,7 +233,7 @@ class Client{
  }
  finish(){
   if(this.finished)return;
-  this.finished=true;this.view='result';this.overlay='';this.note=null;this.page=0;this.question=null;
+  this.aim=this.aimView=null;this.finished=true;this.view='result';this.overlay='';this.note=null;this.page=0;this.question=null;
   const victory=this.sim.end.w===this.side;
   this.pref.played++;if(victory)this.pref.wins++;this.learn.profile();
   if(this.netPlay)this.net.stop(true);else this.learn.local(null);
@@ -240,9 +250,39 @@ class Client{
   if(m.kind==='surrender'&&!this.netPlay)this.finish();
   this.dirty=true;return true
  }
+ canUseCannon(){
+  return this.view==='battle'&&this.sim&&!this.sim.end&&this.sim.cannonEnabled!==false&&
+   !this.hidden&&!this.offline&&!this.pendingCannon&&!this.status?.paused&&!this.waitSeaFrame&&
+   !this.pendingAnswer&&!this.pending&&!this.overlay
+ }
+ startAim(){
+  if(this.aim||!this.canUseCannon())return;
+  const g=this.sim,p=this.side;
+  if(g.players[p].shot){this.toast('炮弹飞行中 · '+cannon.left(g,p)+' 秒后落弹');return}
+  if(!cannon.stock(g,p)){this.toast('连对 10 题获得炮弹 · 预判 3 秒后的船位');return}
+  // The firing solution belongs to this device until confirmed. Install a
+  // wide chart for aiming, keeping the old camera for a possible cancel.
+  this.aimView={};
+  for(const key of ['yaw','tilt','zoom','x','z','height','follow','heading','level'])this.aimView[key]=this.lens[key];
+  lens.reset(this);this.aim={};this.note=null;this.down=null;this.dragSea=this.pinch=null
+ }
+ cancelAim(){
+  if(!this.aim)return;
+  if(this.aimView)Object.assign(this.lens,this.aimView);
+  this.aim=this.aimView=null;this.dirty=true;this.down=null
+ }
+ fireCannon(x,y){
+  if(!this.aim||!this.canUseCannon()||!cannon.validAim(x,y)||x!==this.aim.x||y!==this.aim.y)return;
+  const g=this.sim,p=this.side;
+  if(!cannon.stock(g,p)||g.players[p].shot||!this.cmd({kind:'cannon',x,y}))return;
+  this.aim=this.aimView=null;this.down=null;this.note=null;
+  if(this.netPlay)this.pendingCannon=this.net.seq;
+  else this.backup();
+  return true
+ }
  castWave(){
   const g=this.sim,p=this.side,t=this.question;
-  if(!g||this.view!=='battle'||g.end||this.hidden||this.offline||this.pendingWave||this.status?.paused||this.pendingAnswer||this.pending)return;
+  if(!g||this.view!=='battle'||g.end||this.aim||this.hidden||this.offline||this.pendingWave||this.status?.paused||this.pendingAnswer||this.pending)return;
   if(this.overlay&&(this.overlay!=='quiz'||!t?.result?.ok||t.result.pick<0||t.practice||t.q.advanced))return;
   if(g.waveEnabled===false){this.toast('本局未开启造浪');return}
   if(!W.charged(g,p)){this.toast('答对蓄浪 · 摇晃对方屏幕，敌舰减速 40% 持续 4 秒');return}

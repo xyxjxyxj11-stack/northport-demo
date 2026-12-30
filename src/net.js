@@ -1,8 +1,8 @@
 'use strict';
 const {VERSION}=require('./sim'),B=require('./bank');
-// The save format stays compatible. A wave-capable client must not join an
-// older server or play against a client without the controls.
-const MATCH_VERSION=VERSION+'.wave1';
+// Saves are compatible across versions. Match controls and frame visibility
+// must agree between both players and the host.
+const MATCH_VERSION=VERSION+'.cannon1';
 // A socket maps to one seat. On reconnect only non-sensitive server-issued
 // resume credentials are sent, never a client-supplied game state.
 class Link{
@@ -42,7 +42,7 @@ class Link{
       a.pending='';a.offline=!!m.started;a.waitSeaFrame=!!m.started;
       a.side=m.p;a.room=m.room;a.shareData=null;
       a.learn.remote({room:m.room,key:m.key,at:Date.now()});
-      this.tries=0;this.seq=m.seq||0;this.pending=null;a.pendingAnswer=false;a.pendingWave=0;
+      this.tries=0;this.seq=m.seq||0;this.pending=null;a.pendingAnswer=false;a.pendingWave=0;a.pendingCannon=0;
       if(!m.started){
        a.view='room';a.overlay='';a.wait=m.wait;
        if(a.kit.getShare)a.kit.getShare(m.room,d=>{if(a.room===m.room)a.shareData=d});
@@ -61,6 +61,7 @@ class Link{
       // A delayed denial for one action must not release a later request.
       if(m.seq==null||m.seq===this.pending){this.pending=null;a.pendingAnswer=false}
       if(m.seq==null||m.seq===a.pendingWave)a.pendingWave=0;
+      if(m.seq==null||m.seq===a.pendingCannon)a.pendingCannon=0;
       a.toast(m.msg||'未能执行指令')
      }
     }
@@ -70,6 +71,7 @@ class Link{
  send(m){if(this.connected&&this.socket){try{this.socket.send(m);return true}catch(e){this.lost()}}return false}
  cmd(cmd){
   if(cmd.kind==='wave')cmd={kind:'wave'};
+  if(cmd.kind==='cannon')cmd={kind:'cannon',x:cmd.x,y:cmd.y};
   const seq=++this.seq,ok=this.send({type:'cmd',seq,cmd});
   if(ok&&cmd.kind==='answer')this.pending=seq;
   return ok
@@ -86,7 +88,7 @@ class Link{
   if(sendLeave)this.send({type:'leave'});
   this.serial++;this.connected=false;this.closed=true;this.next=0;this.pending=null;
   if(this.socket){try{this.socket.close()}catch(_){}this.socket=null}
-  this.a.pendingAnswer=false;this.a.pendingWave=0;this.a.offline=false;this.a.pending='';
+  this.a.pendingAnswer=false;this.a.pendingWave=0;this.a.pendingCannon=0;this.a.offline=false;this.a.pending='';
   if(sendLeave){this.a.learn.remote(null);this.a.room=''}
  }
 }

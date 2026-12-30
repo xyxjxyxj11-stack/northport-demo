@@ -2,6 +2,7 @@
 const {C,clock,sides,clamp}=require('./paint');
 const M=require('./sim'),{forecast}=require('./award');
 const {waveButton,waveFeedback}=require('./wave-hud');
+const {cannonButton}=require('./cannon-hud');
 
 const team=k=>'第 '+(k+1)+' 队';
 function progress(g,p){
@@ -103,7 +104,8 @@ function quickHud(a,b){
  u.round((w-tw)/2,cy-19,tw,38,19,'rgba(4,29,47,.93)','#93b9b8',1.06);
  u.text(txt,w/2,cy,size,col,'center',true,tw-22);
  u.rect(0,y-12,w,h+25+a.bottom,u.color(y-12,h+28,'rgba(0,23,41,0)','rgba(3,28,50,.88)','#041a30'));
- const span=Math.min(1128*scale,w-2*b.margin-8),start=(w-span)/2,gap=span<930?7:10,cw=(span-5*gap)/6.95;
+ const span=Math.min(1128*scale,w-2*b.margin-8),start=(w-span)/2,gap=span<930?7:10;
+ const hasGun=g.cannonEnabled!==false,cw=hasGun?(span-6*gap)/7.95:(span-5*gap)/6.95;
  for(let k=0;k<3;k++)fleetCard(a,k,start+k*(cw+gap),y,cw,h,scale);
  const wind=start+3*(cw+gap),windW=cw*1.06,cd=Math.ceil(m.boostReady-g.t),active=Math.ceil(m.boostUntil-g.t);
  const windName=active>0?'顺风 '+active+' 秒':'顺风';
@@ -115,12 +117,14 @@ function quickHud(a,b){
     detail:cd>0?'冷却 '+cd+' 秒':'提速 · 补士气',detailSize:15.6*scale});
  const waveX=wind+windW+gap;
  waveButton(a,waveX,y,cw,h);
- const xq=waveX+cw+gap,rest=start+span-xq,wait=Math.ceil(m.quizWait||0);
+ const gunX=waveX+cw+gap;
+ if(hasGun)cannonButton(a,{x:gunX,y,w:cw,h});
+ const xq=hasGun?gunX+cw+gap:gunX,rest=start+span-xq,wait=Math.ceil(m.quizWait||0);
  const open=a.question&&a.question.slot===m.challenges&&!a.question.result;
  const label=wait?'答题冷却':open?'继续答题':'答题加速';
  const detail=wait?wait+' 秒后可答':forecast(g,p).label;
  u.button('challenge',label,xq,y,rest,h,()=>a.ask(),{gold:!wait,muted:!!wait,size:21.5*scale,icon:rest>=260?8:null,iconScale:.75,detail,detailSize:16.5*scale});
- if(m.streak>1){
+ if(m.streak>1&&(!hasGun||m.streak!==m.cannonProgress)){
   const dot=xq+rest-40;
   u.round(dot-35,y-11,70,24,12,'#943c23','#ffe8b1',1.4);u.text(m.streak+' 连对',dot,y+1,14,C.text)
  }

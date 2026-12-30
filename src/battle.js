@@ -4,7 +4,8 @@ const {waveButton,waveFeedback}=require('./wave-hud');
 const {C,TAU,clock,sides,teams,clamp}=require('./paint');
 const chart=require('./chart');
 const sea=require('./sea-fx');
-const waveView=require('./wave-view');
+const waveView=require('./wave-view'),cannonFx=require('./cannon-fx'),aim=require('./cannon-aim');
+const {cannonButton}=require('./cannon-hud');
 function layout(a){
  const u=a.ui;
  const margin=a.safe+13;
@@ -224,9 +225,13 @@ function toolbar(a,b){
  if(!ready){u.dot(mid,y+30,26,'rgba(2,23,42,.67)');u.text(Math.ceil(m.boostReady-g.t),mid,y+31,21)}
  u.text(m.boostUntil>g.t?'加速中':'顺风',mid,y+67,14.5,ready?C.gold:C.soft);
  u.hit('boost',pos+1,y,sw-2,80,()=>a.cmd({kind:'boost'}),'顺风 · 恢复士气和加速');
- const start=pos+sw+gap,rest=right-start,cw=(rest-4*gap)/5.6;
- const waveX=start+3*(cw+gap),waveW=cw*1.14;
+ const start=pos+sw+gap,rest=right-start,gun=g.cannonEnabled!==false;
+ // Keep the two tactical actions tappable on small screens with wide safe-area margins.
+ const span=rest-5*gap,minTouch=gun?Math.min(40/(a.scalex||1),span*.22):0;
+ const cw=gun?Math.min(span/6.82,(span-2*minTouch)/4.46):(rest-4*gap)/5.6;
+ const waveX=start+3*(cw+gap),waveW=Math.max(cw*1.14,minTouch),gunX=waveX+waveW+gap,gunW=Math.max(cw*1.22,minTouch);
  waveButton(a,waveX,y,waveW,ht);
+ if(gun)cannonButton(a,{x:gunX,y,w:gunW,h:ht});
  const cards=[
   ['build','建设',2,m.build?Math.ceil(m.build.left)+'s':'港口设施',m.build?1-m.build.left/m.build.full:0],
   ['tech','科研',5,m.res?Math.ceil(m.res.left)+'s':m.tech+' / 5',m.res?1-m.res.left/m.res.full:0],
@@ -234,7 +239,7 @@ function toolbar(a,b){
   ['challenge','答题',8,m.quizWait>0?'冷却 '+Math.ceil(m.quizWait)+'s':M.bonus(g,p).name+'奖励',0]
  ];
  cards.forEach(([id,title,img,sub,percent],i)=>{
-  const x=i===3?waveX+waveW+gap:start+(cw+gap)*i,z=i===3?right-x:cw,on=i===3&&!m.quizWait;
+  const x=i===3?(gun?gunX+gunW+gap:gunX):start+(cw+gap)*i,z=i===3?right-x:cw,on=i===3&&!m.quizWait;
   u.shape(x,y,z,ht,9,u.color(y,ht,on?'#285769':'#224960',on?'#142d42':'#0a233b'),on||u.hover===id?C.gold:'#678da2',on?1.8:1.1);
   const icon=z>=116;
   if(icon)u.icon(img,x+z*.22,y+ht*.46,Math.min(53,z*.39));
@@ -249,12 +254,13 @@ function battle(a){
  const g=a.sim,b=layout(a);
  if(!chart.map(a,b)){
   a.cam=null;a.map=null;water(a,b);route(a,b);
-  const units=chart.flatFleet(a,b);
+  const units=b.units=chart.flatFleet(a,b);
   for(const i of (g.quick?[2,4,3,0,1]:[2,4,5,6,3,0,1]))island(a,b,i);
   for(let p of [1-a.side,a.side])for(const v of units)if(v.s.p===p)fleet(a,v);
  }
- waveView.launch(a);
+ waveView.launch(a);cannonFx.world(a,b);
  if(a.overlay)return;
+ if(a.aim){aim.draw(a,b);return}
  if(g.quick)quickHud(a,b);else{hud(a,b);toolbar(a,b);}
  if(a.cam)chart.controls(a,b)
 }
