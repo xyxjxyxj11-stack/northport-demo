@@ -1,8 +1,14 @@
-# 北港纪元 3D · 3.5 部署说明
+# 北港纪元 3D · 3.6 部署说明
 
 [当前源码与运行包](https://github.com/xyxjxyxj11-stack/northport-demo/archive/refs/heads/source.zip) · [原试玩页](https://xyxjxyxj11-stack.github.io/northport-demo/) · [历史版本](https://xyxjxyxj11-stack.github.io/northport-demo/versions/)
 
 下载后进入解压目录即可使用 `runtime/`。修改源码后可运行 `pnpm install --frozen-lockfile` 和 `pnpm run runtime` 重建联机包。原试玩页和自动更新网页包已内置双人、三人对战。教室服务使用单独的运行包。
+
+## 一台电脑同时开三款游戏
+
+[联机教室的构建与验收](https://github.com/xyxjxyxj11-stack/northport-demo/tree/v3.6.0/classroom) · [老师使用说明](https://github.com/xyxjxyxj11-stack/northport-demo/tree/v3.6.0/classroom/使用说明.txt)
+
+课堂首页统一使用一个私网端口。可以直接投屏给全班，学生输入六位码或扫码进入游戏。北港的独立运行包和原有网页入口继续保留。
 
 ## 直接约战
 

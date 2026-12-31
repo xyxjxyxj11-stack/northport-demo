@@ -1,4 +1,4 @@
-# 北港纪元 3D · 3.5.0
+# 北港纪元 3D · 3.6.0
 
 [可玩版本档案](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [联机运行说明](https://github.com/xyxjxyxj11-stack/northport-demo/blob/source/DEPLOY.md)
 
