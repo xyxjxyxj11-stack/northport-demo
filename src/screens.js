@@ -150,7 +150,9 @@ function network(a){
  const u=a.ui;
  if(a.offline||a.pending){
   const {cx,top,bottom}=u.frame(a.offline?'正在恢复连接':'正在进入房间','',517,279);
-  u.text(a.offline?'首次掉线最多暂停 30 秒，之后战局继续。':a.pending,cx,top+12,17,C.text);
+  const gap=a.net.downAt?Math.max(0,Math.floor((Date.now()-a.net.downAt)/1000)):0;
+  const help=a.view==='room'?'正在找回 '+a.room+' 号房的席位':a.status?.spent?.[a.side]?'暂停保护已用过，战局仍在继续':'首次掉线最多暂停 30 秒';
+  u.text(a.offline?help+'  ·  已等 '+gap+' 秒':a.pending,cx,top+12,17,C.text);
   u.arc(cx,top+61,22,.7,C.aqua,3,u.t*4);
   u.button('dismiss','返回主菜单',cx-113,bottom-60,226,51,()=>{a.net.stop(false);a.status=null;a.netPlay=false;a.sim=null;a.view='home';a.overlay='';a.question=null},{size:18})
  }else if(a.netPlay&&a.status?.paused&&a.view==='battle'){

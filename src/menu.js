@@ -211,7 +211,7 @@ function prepare(a){
 }
 function join(a){
  background(a);const u=a.ui,{x,y,w,h,mid,bottom}=pane(a,535,558,'airship');
- u.text('输入六位房间号',mid,y+41,25,C.gold);u.roundBtn('back','back',x+37,y+40,20,()=>{a.view='prepare';a.pin=''},'返回');
+ u.text(a.kit.classroom?'输入或粘贴六位房间号':'输入六位房间号',mid,y+41,25,C.gold);u.roundBtn('back','back',x+37,y+40,20,()=>{a.view='prepare';a.pin=''},'返回');
  for(let i=0;i<6;i++){
   let cx=mid+(i-2.5)*62;
   u.round(cx-26,y+76,52,57,6,'#071c31',a.pin.length===i?C.gold:'#4a798e',1.3);
@@ -247,7 +247,8 @@ function room(a){
   if(empty)u.crest(l+45,cy,19,sides[i]);
   else u.sprite('ships',1+i*3,l+45,cy-3,slot*.8,slot*.8,i===1);
   u.text(M.NAMES[i]+'港'+(me===i?'  ·  我':''),l+95,cy-11,21,sides[i],'left');
-  u.text(i===0?'房主':empty?reserved?'保留席位':'等待好友加入':'已入房',l+95,cy+16,15,C.soft,'left',false);
+  const signal=me===i&&a.kit.classroom&&a.net.lag!=null?'  ·  '+a.net.lag+' ms':'';
+  u.text((i===0?'房主':empty?reserved?'保留席位':'等待好友加入':'已入房')+signal,l+95,cy+16,15,C.soft,'left',false);
   u.text(empty?reserved?'重连中':'空席':ready[i]?'已准备':'未准备',l+s-20,cy,17,ready[i]?C.mint:empty?C.soft:C.gold,'right');
  }
  const trio=count===3;
@@ -255,15 +256,25 @@ function room(a){
  u.text(rule,l,y+360,16.6,C.text,'left',true,s);
  u.text(a.kit.peer&&me===0?'你是房主，开局后请保持页面打开':'全部准备后开局 · 答题时战局继续',l,y+389,15.4,C.soft,'left',false,s);
  const q=a.shareData,rx=(r+end)/2;
- if(q){
-  if(q.lan){u.round(rx-98,y+98,196,196,7,'#eff7fa');u.c.drawImage(q.img,rx-94,y+102,188,188)}
+ if(a.kit.classroom&&connected===count){
+  u.glow(rx,y+194,108,'rgba(80,188,176,.35)');
+  u.sprite('ships',1,rx,y+194,176,176);
+  u.text('全员到齐',rx,y+297,22,C.mint);
+  u.text(ready.filter(Boolean).length+' / '+count+' 已准备',rx,y+330,17,C.soft);
+  u.text(ready[me]?'等待队友准备':'点下方按钮准备出航',rx,y+370,16,C.gold)
+ }else if(q){
+  if(q.lan){
+   u.round(rx-98,y+98,196,196,7,'#eff7fa');u.c.drawImage(q.img,rx-94,y+102,188,188);
+   if(a.kit.classroom&&a.kit.enlarge&&connected<count)
+    u.hit('zoomInvite',rx-100,y+96,200,204,()=>a.kit.enlarge(a.room,q),'放大邀请码')
+  }
   else{
    u.glow(rx,y+199,132,'rgba(72,156,177,.43)');
    u.sprite('ships',1,rx-59,y+190,142,142);
    u.sprite('ships',4,rx+57,y+215,136,136,true)
   }
   u.text(q.peer?(q.local?'同浏览器约战':q.lan?'扫码加入房间':'发送房间号邀请'):q.lan?'同一局域网扫码加入':'本机多窗口体验',rx,y+314,17,C.gold);
-  u.text(q.peer?(q.local?'配对服务未连通 · 可开新窗口':'也可输入上方六位房间码'):q.lan?'请连接同一个 Wi-Fi':'手机请用局域网联机入口',rx,y+340,14.5,C.soft);
+  u.text(q.peer?(q.local?'配对服务未连通 · 可开新窗口':'也可输入上方六位房间码'):q.lan?(connected<count&&a.kit.classroom?'点击二维码放大':'请连接同一个 Wi-Fi'):'手机请用局域网联机入口',rx,y+340,14.5,C.soft);
   if(connected<count)u.button('newTab','新窗口加入',rx-108,y+366,216,43,()=>a.kit.newtab(a.room),{size:16})
  }else{
   u.icon(10,rx,y+197,153);u.text('分享邀请，或发送房间号',rx,y+317,17,C.gold);

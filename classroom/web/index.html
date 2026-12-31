@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f5ee" />
+    <title>联机教室</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/desk.css" />
+    <script defer src="/desk.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="wifi" viewBox="0 0 24 24">
+        <path d="M2 8a15.2 15.2 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.8a4.6 4.6 0 0 1 6 0M12 19h.01" />
+      </symbol>
+      <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="9" y="9" width="12" height="12" rx="2" />
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+      </symbol>
+      <symbol id="wide" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+      <symbol id="right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" /></symbol>
+      <symbol id="open" viewBox="0 0 24 24"><path d="M15 3h6v6M21 3 9 15M11 5H4v15h15v-7" /></symbol>
+      <symbol id="users" viewBox="0 0 24 24">
+        <path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4a4 4 0 0 1 0 7m2 3a5 5 0 0 1 4 5v1" />
+        <circle cx="9" cy="7" r="4" />
+      </symbol>
+    </svg>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 42 42" aria-hidden="true">
+          <rect x="1" y="1" width="40" height="40" rx="13" fill="#12685e" />
+          <g stroke-width="2.8" fill="none" stroke-linecap="round" stroke="#fff">
+            <path d="M10 18Q21 7 32 18M14.5 23q6.5-6.5 13 0" />
+          </g>
+          <path d="m21 25 2.2 3.3 3.6 1.4-3.6 1.6-2.2 3.2-2.1-3.2-3.8-1.6 3.8-1.4Z" fill="#ffce70" />
+        </svg>
+        联机教室<span id="role"></span>
+      </div>
+      <button class="link" id="network" hidden>
+        <span id="signal" class="dot"></span><span id="status">正在连接</span
+        ><svg><use href="#wifi" /></svg>
+      </button>
+      <span class="badge" id="local" hidden
+        ><svg><use href="#wifi" /></svg> 同网可玩</span
+      >
+    </header>
+    <noscript>请用支持 JavaScript 的浏览器打开教室入口。</noscript>
+    <main id="student" hidden>
+      <section class="entrance">
+        <h1>加入队友的房间</h1>
+        <form id="lookup">
+          <input
+            aria-label="六位房间码"
+            id="digits"
+            type="text"
+            inputmode="numeric"
+            placeholder="输入六位码"
+            enterkeyhint="go"
+            spellcheck="false"
+            autocomplete="off"
+            maxlength="300"
+          />
+          <button id="join" type="submit">
+            加入 <svg><use href="#right" /></svg>
+          </button>
+        </form>
+        <div id="feedback" role="status"></div>
+        <div id="matches"></div>
+      </section>
+      <div class="sectionTitle">
+        <h2>选择游戏</h2>
+        <span>第一位同学负责建房</span>
+      </div>
+      <div id="games" class="cards"></div>
+      <p class="tip">请连接教室 Wi-Fi，用同一个浏览器继续游戏。</p>
+    </main>
+    <main id="teacher" hidden>
+      <section class="board">
+        <div class="poster" id="poster">
+          <div class="kicker" id="scope">全班入口</div>
+          <h1 id="posterTitle">扫码选游戏</h1>
+          <div class="plate">
+            <img id="qr" src="data:," alt="学生入口二维码" hidden />
+            <div id="demo" hidden>
+              <svg><use href="#wifi" /></svg><strong>仅限本机体验</strong
+              ><span>连上教室 Wi-Fi 后<br />在右上角选择网卡</span>
+            </div>
+          </div>
+          <div class="shortlink">
+            <a id="destination" target="_blank" rel="noopener"></a>
+            <button id="copyLink" aria-label="复制学生链接" title="复制学生链接">
+              <svg><use href="#copy" /></svg>
+            </button>
+          </div>
+          <div class="actions">
+            <button id="project">
+              <svg><use href="#wide" /></svg>放大投屏
+            </button>
+            <a id="enter" class="secondary" target="_blank" rel="noopener"
+              >本机进入 <svg><use href="#open" /></svg
+            ></a>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="sectionTitle">
+            <h2>选择扫码入口</h2>
+            <button id="all" class="chip" aria-pressed="true">全部游戏</button>
+          </div>
+          <div class="cards" id="choices"></div>
+          <div class="hint" id="hint">学生连接同一 Wi-Fi，扫码后可以选游戏或输入六位码。</div>
+        </div>
+      </section>
+      <section class="roster" aria-label="课堂房间">
+        <div class="sectionTitle">
+          <h2>
+            <svg><use href="#users" /></svg>课堂房间 <output id="count">0</output>
+          </h2>
+          <span id="total" role="status"></span>
+        </div>
+        <div id="rooms"></div>
+      </section>
+      <p class="tip">上课时请保持启动窗口开启。下课后按 Ctrl + C 结束联机。</p>
+    </main>
+    <dialog id="settings" aria-labelledby="settingsTitle">
+      <div class="sectionTitle">
+        <h2 id="settingsTitle">教室网络</h2>
+        <button class="x" aria-label="关闭网络设置">
+          <svg><use href="#close" /></svg>
+        </button>
+      </div>
+      <div id="adapters"></div>
+      <p id="netInfo"></p>
+      <h3>学生打不开？</h3>
+      <ol>
+        <li>让手机和老师电脑连接同一个 Wi-Fi，暂时关闭手机移动数据。</li>
+        <li>在系统浏览器中输入投屏上的网址。检查防火墙是否允许 Node.js 在专用网络中接收连接。</li>
+        <li>如果学校开启了设备隔离，可改用允许设备互访的校内网络或私人热点。</li>
+      </ol>
+      <button class="solid" id="refresh">重新检测</button>
+    </dialog>
+    <dialog id="screen" aria-labelledby="screenTitle">
+      <button class="x" aria-label="退出投屏">
+        <svg><use href="#close" /></svg>退出
+      </button>
+      <div class="focus">
+        <img id="bigQr" alt="投屏入场二维码" />
+        <div class="words">
+          <div class="kicker" id="screenScope"></div>
+          <h2 id="screenTitle"></h2>
+          <div id="bigCode"></div>
+          <p>同一 Wi-Fi · 用相机扫码</p>
+          <div id="bigLink"></div>
+        </div>
+      </div>
+    </dialog>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>

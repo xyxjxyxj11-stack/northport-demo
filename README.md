@@ -1,8 +1,10 @@
-# 北港纪元 3D · 3.5.0
+# 北港纪元 3D · 3.6.0
 
-[历代试玩](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [上一版 v3.4.0](https://xyxjxyxj11-stack.github.io/northport-demo/versions/v3.4.0/) · [部署与联机](DEPLOY.md)
+[历代试玩](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [上一版 v3.5.0](https://xyxjxyxj11-stack.github.io/northport-demo/versions/v3.5.0/) · [部署与联机](DEPLOY.md)
 
 **[双人对决](https://xyxjxyxj11-stack.github.io/northport-demo/?players=2)　[三人混战](https://xyxjxyxj11-stack.github.io/northport-demo/?players=3)**
+
+**局域网**　使用[联机教室](classroom/README.md)投屏，或单独启动北港。手机上点房间二维码可以放大。开局后只同步有变化的数据，掉线时会重试，刷新原标签页可直接恢复席位。
 
 房主点「好友约战」，选人数、快局或经典局，创建房间。其余玩家扫码、打开邀请链接或输入六位房间号。准备前可点房间右上角的「选科」。各选各的题，全员准备后同时派船和答题。
 

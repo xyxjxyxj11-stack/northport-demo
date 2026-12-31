@@ -19,7 +19,9 @@ class Client{
   if(this.learn.saved&&this.learn.saved.sim?.v!==M.VERSION)this.learn.local(null);
   if(this.learn.session&&Date.now()-this.learn.session.at>3600*1000)this.learn.remote(null);
   this.lens=lens.lens();this.resize();kit.bind(this);kit.sound(this.pref.sound);this.invite(kit.join);
-  if(!kit.join&&kit.players&&kit.endpoint)this.prepare('friends');
+  if(!kit.join&&kit.classroom&&this.learn.session){
+   this.requested='friends';this.pop('ongoing')
+  }else if(!kit.join&&kit.players&&kit.endpoint)this.prepare('friends');
   this.frame=()=>{this.run(Date.now());this.kit.raf(this.frame)};
   this.frame();
  }
@@ -67,6 +69,7 @@ class Client{
  byId(id){this.activate(this.ui.zones.find(z=>z.id===id))}
  focus(id){this.focused=id;this.dirty=true}
  key(k){
+  if(this.pending||this.offline||this.status?.paused&&this.view==='battle')return false;
   if(this.view==='battle'&&this.sim?.players[this.side]?.out)return false;
   if(k==='Escape'){
    if(this.overlay){if(this.overlay==='offline')return false;this.close()}

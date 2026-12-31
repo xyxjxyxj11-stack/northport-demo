@@ -9,7 +9,7 @@ class Link{
  constructor(app){this.a=app;this.serial=0;this.next=0;this.seq=0;this.received=0;this.closed=true;this.pending=null}
  start(action,code){
   const a=this.a;this.stop(false);a.pending=a.kit.peer?'正在配对…':'正在连接港务局…';a.down=null;
-  this.closed=false;this.action=action;this.code=code;this.seq=0;this.tries=0;
+  this.closed=false;this.lag=null;this.downAt=0;this.action=action;this.code=code;this.seq=0;this.tries=0;
   this.connect()
  }
  connect(){
@@ -20,7 +20,7 @@ class Link{
    if(this.closed||this.serial!==ticket)return;
    this.serial++;this.connected=false;
    if(this.socket){try{this.socket.close()}catch(_){}this.socket=null}
-   if(a.learn.session){this.action='resume';this.code=a.learn.session.room;a.offline=true;this.next=Date.now()+Math.min(3200,500+this.tries*250);this.tries++}
+   if(a.learn.session){this.downAt=this.downAt||Date.now();a.down=null;this.action='resume';this.code=a.learn.session.room;a.offline=true;this.next=Date.now()+Math.min(3200,500+this.tries*250);this.tries++}
    else{this.stop(false);a.pending='';a.toast('连接失败，请确认房间服务在线')}
   };
   this.lost=lost;
@@ -28,7 +28,7 @@ class Link{
    this.socket=a.kit.socket(a.kit.endpoint,{
     open:()=>{
      if(this.serial!==ticket)return;
-     this.connected=true;
+     this.connected=true;this.ping=0;
      const saved=a.learn.session;
      this.send({type:'hello',v:MATCH_VERSION,bank:B.REV,quick:a.pref.quick,size:a.roomSize===3?3:2,action:this.action,room:this.code,key:this.action==='resume'&&saved?saved.key:'',units:a.pref.units});
     },
@@ -37,6 +37,10 @@ class Link{
     message:m=>{
      if(this.serial!==ticket)return;
      this.received=Date.now();
+     if(m.type==='pong'&&!a.kit.peer&&this.ping){
+      const sample=Math.max(0,Date.now()-this.ping);
+      this.lag=Math.round(this.lag===null?sample:this.lag*.6+sample*.4)
+     }
      if(m.type==='seat'){
       // A resumed seat has no game state yet. Lock input and seed effects
       // from its first frame, even when no render ran during the outage.
@@ -44,7 +48,7 @@ class Link{
       a.side=m.p;a.room=m.room;a.shareData=null;a.roomSize=m.wait?.seats?.length||2;
       // Unlike a classroom server, a browser host ceases to exist on reload.
       a.learn.remote(a.kit.peer&&m.p===0?null:{room:m.room,key:m.key,at:Date.now()});
-      this.tries=0;this.seq=m.seq||0;this.pending=null;a.pendingAnswer=false;a.pendingWave=0;a.pendingCannon=0;
+      this.tries=0;this.downAt=0;this.lag=null;this.seq=m.seq||0;this.pending=null;a.pendingAnswer=false;a.pendingWave=0;a.pendingCannon=0;
       if(!m.started){
        a.view='room';a.overlay='';a.wait=m.wait;
        if(a.kit.getShare)a.kit.getShare(m.room,d=>{if(a.room===m.room)a.shareData=d});
@@ -88,7 +92,7 @@ class Link{
   if(this.next){if(now>=this.next)this.connect();return}
   if(this.a.kit.peer&&!this.connected){if(now-this.received>30000)this.lost();return}
   if(now-this.received>6500){this.lost();return}
-  if(now-this.ping>1400){this.send({type:'ping'});this.ping=now}
+  if(this.connected&&now-this.ping>1400){this.send({type:'ping'});this.ping=now}
  }
  hide(){if(!this.closed&&this.lost)this.lost()}
  show(){if(!this.closed&&!this.connected){this.next=1;this.tick(Date.now())}}

@@ -2,6 +2,8 @@
 const http=require('node:http'),os=require('node:os'),path=require('node:path'),fs=require('node:fs');
 const {WebSocketServer}=require('ws'),QR=require('qrcode');
 const {Arena}=require('./rooms'),{Journal}=require('./study'),M=require('../src/sim');
+const {encoder}=require('../src/lan-frame');
+const {gzipSync}=require('node:zlib'),{createHash}=require('node:crypto');
 function lanIP(){
  const all=[];
  for(const [name,net] of Object.entries(os.networkInterfaces()))for(const a of net||[]){
@@ -20,14 +22,17 @@ async function parseBody(req){
  }
  return JSON.parse(Buffer.concat(array).toString('utf8'))
 }
-function makeServer({lan=false,external='',arena=new Arena(),journal=new Journal(),dir,interfaceIP=''}={}){
+function makeServer({lan=false,external='',arena=new Arena(),journal=new Journal(),dir,interfaceIP='',mount=''}={}){
  const web=dir||[path.join(__dirname,'../public'),path.join(__dirname,'public')].find(d=>fs.existsSync(path.join(d,'index.html')));
  const webHTML=fs.readFileSync(path.join(web,'index.html'));
- const advertised=external?new URL(external).origin:'';
+ const zipped=gzipSync(webHTML,{level:5});
+ const tag='W/"'+createHash('sha256').update(webHTML).digest('hex').slice(0,24)+'"';
+ const advertised=mount?new URL(mount).origin:external?new URL(external).origin:'';
  const local=lan?(interfaceIP||lanIP()):'';
  const host=local||'127.0.0.1';
- const base=()=>advertised||'http://'+host+':'+server.address().port;
+ const base=()=>mount||advertised||'http://'+host+':'+server.address().port;
  const allowedOrigin=req=>{
+  if(mount)return req.headers.origin===advertised;
   if(!req.headers.origin)return true;
   try{
    let x=new URL(req.headers.origin),s=x.hostname;
@@ -41,14 +46,19 @@ function makeServer({lan=false,external='',arena=new Arena(),journal=new Journal
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Frame-Options','SAMEORIGIN');
   res.setHeader('Referrer-Policy','no-referrer');
-  res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; media-src data:; connect-src 'self' ws://127.0.0.1:* ws://localhost:* "+base().replace(/^http/,'ws')+"; base-uri 'none'; form-action 'none';");
+  res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; media-src data:; connect-src 'self' ws://127.0.0.1:* ws://localhost:* "+(advertised||base()).replace(/^http/,'ws')+"; base-uri 'none'; form-action 'none';");
   try{
    const url=new URL(req.url,'http://local.invalid'),r=url.pathname;
    if(req.method==='GET'&&(r==='/'||r==='/index.html')){
-    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':webHTML.length});res.end(webHTML);return
+    res.setHeader('Vary','Accept-Encoding');res.setHeader('Cache-Control','private, no-cache');res.setHeader('ETag',tag);
+    if(req.headers['if-none-match']===tag){res.writeHead(304);res.end();return}
+    const compress=/(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers['accept-encoding']||'');
+    const bytes=compress?zipped:webHTML;
+    if(compress)res.setHeader('Content-Encoding','gzip');
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':bytes.length});res.end(bytes);return
    }
    if(req.method==='GET'&&r==='/health')return json(res,200,{service:'northport',version:M.VERSION,lan:!!local,cloud:journal.enabled});
-   if(req.method==='GET'&&r==='/phone'){
+   if(req.method==='GET'&&!mount&&r==='/phone'){
     const link=base()+'/',qr=await mainQR(link);
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
     res.end('<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>北港纪元 · 手机试玩</title><style>body{text-align:center;background:#08223c;color:#d8f2fa;font:18px system-ui;line-height:1.7;margin:6vh 3vw}h1{color:#ffdd9b;margin-bottom:0}img{width:min(63vw,310px);border-radius:10px}a{display:inline-block;text-decoration:none;border:1px solid #ffe8a0;border-radius:10px;color:#30210c;background:#ffc66a;font-weight:bold;padding:12px 36px}</style><h1>北港纪元</h1><p>'+(local||advertised?'手机和平板连同一 Wi-Fi，扫码打开游戏':'这是本机模式。如需手机扫码，请启动局域网联机。')+'</p>'+(local||advertised?'<img alt="游戏入口二维码" src="'+qr+'"><p>'+link+'</p>':'')+'<p><a href="/">在本机开始</a></p><p>一人创建双人或三人房，其他人扫码或输入六位房间号。各自选科，全部准备后同时出航。</p></html>');return
@@ -56,9 +66,9 @@ function makeServer({lan=false,external='',arena=new Arena(),journal=new Journal
    if(req.method==='GET'&&/^\/invite\/\d{6}$/.test(r)){
     const code=r.slice(8);if(!arena.has(code))return json(res,404,{error:'ROOM'});
     const link=base()+'/?join='+code;
-    return json(res,200,{link,qr:await mainQR(link),lan:!!(local||advertised)})
+    return json(res,200,{link,qr:await mainQR(link),lan:mount?!!local:!!(local||advertised)})
    }
-   if(req.method==='POST'&&r==='/study'){
+   if(req.method==='POST'&&!mount&&r==='/study'){
     if(!journal.enabled)return json(res,503,{error:'OFF'});
     if(!allowedOrigin(req))return json(res,403,{error:'FORBIDDEN'});
     const out=await journal.sync(await parseBody(req));return json(res,200,out)
@@ -76,12 +86,23 @@ function makeServer({lan=false,external='',arena=new Arena(),journal=new Journal
  });
  wss.on('connection',ws=>{
   ws.lastSeen=Date.now();
-  const client=arena.add(m=>{if(ws.readyState===1&&ws.bufferedAmount<300000)ws.send(JSON.stringify(m))},()=>ws.close());
+  let encode=null;
+  const client=arena.add(m=>{
+   if(ws.readyState!==1)return;
+   // A stalled consumer must resynchronise from a fresh full frame. Never
+   // silently skip a patch or strand a final score in the outbound queue.
+   if(ws.bufferedAmount>=300000){ws.terminate();return}
+   ws.send(JSON.stringify(encode?encode(m):m))
+  },()=>ws.close());
   ws.northport=client;
   ws.on('message',(buf,binary)=>{
    if(binary)return;
    ws.lastSeen=Date.now();
-   try{arena.message(client,JSON.parse(buf.toString('utf8')))}
+   try{
+    const message=JSON.parse(buf.toString('utf8'));
+    if(!client.r&&message?.type==='hello'&&message.delta===1)encode=encoder();
+    arena.message(client,message)
+   }
    catch{if(ws.readyState===1)ws.send(JSON.stringify({type:'denied',msg:'消息无效'}))}
   });
   ws.on('error',()=>ws.terminate());
@@ -89,7 +110,8 @@ function makeServer({lan=false,external='',arena=new Arena(),journal=new Journal
   ws.on('close',()=>arena.leave(client));
  });
  let interval=null,ping=null;
- server.on('listening',()=>{
+ const start=()=>{
+  if(interval)return;
   interval=setInterval(()=>arena.pulse(),50);
   ping=setInterval(()=>{
    for(const ws of wss.clients){
@@ -97,13 +119,21 @@ function makeServer({lan=false,external='',arena=new Arena(),journal=new Journal
     if(ws.readyState===1)ws.ping()
    }
   },2000)
- });
+ };
+ if(mount)start();else server.on('listening',start);
  server.on('close',()=>{clearInterval(interval);clearInterval(ping)});
  const stop=async()=>{
   for(const ws of wss.clients)ws.terminate();
-  await new Promise(resolve=>server.close(resolve))
+  if(mount)server.emit('close');else await new Promise(resolve=>server.close(resolve))
  };
- return {server,wss,arena,stop,base,local,host}
+ const classrooms=()=>Array.from(arena.rooms.values()).filter(r=>!r.ended).map(r=>({
+  code:r.room,count:r.seats.filter(Boolean).length,size:r.seats.length,
+  online:r.seats.filter(s=>s?.c).length,ready:r.seats.filter(s=>s?.ready).length,
+  playing:!!r.game,quick:r.quick
+ }));
+ return {server,wss,arena,stop,base,local,host,classrooms,
+  projector:url=>QR.toDataURL(url,{width:800,margin:4,errorCorrectionLevel:'Q',color:{dark:'#092338',light:'#FFFFFF'}})
+ }
 }
 function run(){
  const args=process.argv.slice(2);const lan=args.includes('--lan'),portIdx=args.indexOf('--port');

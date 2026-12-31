@@ -11,7 +11,8 @@ const params=new URLSearchParams(location.search);
 const guest=params.get('guest')==='1';
 const http=/^https?:$/.test(location.protocol),peer=!!preview&&http;
 const players=Number(params.get('players'));
-let wire;
+const localBase=http?new URL('./',location.href).href:'';
+let wire,roomCard;
 let reset=null,game=null,latest=null,wasShaking=false;
 const src=n=>images[n]||'assets/'+n;
 const audio=audioKit(()=>{
@@ -39,21 +40,39 @@ const kit={canvas,wx:false,preview,
  save(key,obj){const storage=guest||key==='np.room.v2'?sessionStorage:localStorage;if(obj==null)storage.removeItem(key);else storage.setItem(key,JSON.stringify(obj))},
  raf:fn=>requestAnimationFrame(fn),
  ...audio,
- peer,players:players===2||players===3?players:0,
- endpoint:peer?'direct':http?location.origin.replace(/^http/,'ws')+'/match':'',
+ classroom:http&&!peer,peer,players:players===2||players===3?players:0,
+ endpoint:peer?'direct':http?localBase.replace(/^http/,'ws')+'match':'',
  join:http?params.get('join')||'':'',
  retryPair(){wire?.retry?.()},
  socket(url,events,options){
   if(peer)return wire=require('./peer-room').connectRoom(events,options);
-  let ws=new WebSocket(url);
+  const ws=new WebSocket(url),decode=require('./lan-frame').decoder();
   ws.onopen=events.open;ws.onclose=events.close;ws.onerror=()=>{};
-  ws.onmessage=e=>{try{let m=JSON.parse(e.data);if(m.type==='heartbeat'&&ws.readyState===1)ws.send('{"type":"ping"}');else events.message(m)}catch(e){console.warn('同步消息无效',e)}};
-  return {send:x=>{if(ws.readyState===1)ws.send(JSON.stringify(x))},close:()=>ws.close()}
+  ws.onmessage=e=>{try{let m=JSON.parse(e.data);if(m.type==='heartbeat'&&ws.readyState===1)ws.send('{"type":"ping"}');else events.message(decode(m))}catch(e){console.warn('重新同步海图',e);ws.close()}};
+  return {send:x=>{if(ws.readyState!==1)throw Error('已离线');ws.send(JSON.stringify(x.type==='hello'?{...x,delta:1}:x))},close:()=>ws.close()}
  },
  link(code){return location.origin+location.pathname+'?join='+code},
  copy(s,done){
   const fallback=()=>{let el=document.createElement('textarea');el.style.cssText='position:fixed;left:0;top:0;opacity:0;';el.value=s;document.body.appendChild(el);el.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}el.remove();done(ok)};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(()=>done(true),fallback);else fallback()
+ },
+ enlarge(code,info){
+  if(roomCard||!info.lan||!info.img.src)return;
+  const card=roomCard=document.createElement('dialog');
+  card.id='north-invite';card.setAttribute('aria-label','北港纪元邀请');
+  card.style.cssText='box-sizing:border-box;touch-action:auto;text-align:center;margin:auto;padding:clamp(12px,3vh,24px);border-radius:21px;border:2px solid #d9b16b;max-width:94vw;max-height:96vh;max-height:96dvh;background:#0b2c48;color:#fff1bf;font:600 17px/1.5 system-ui';
+  const image=info.img.cloneNode(),back=document.createElement('button');
+  image.alt='加入房间二维码';
+  image.style.cssText='display:block;position:static;margin:8px auto;width:min(78vw,54vh,380px);background:white;border-radius:10px;border:8px solid white';
+  back.textContent='返回房间';
+  back.style.cssText='display:block;position:static;background:#ffcc77;color:#14334a;border:0;width:100%;min-height:44px;touch-action:auto;font:inherit;border-radius:11px;cursor:pointer';
+  const backdrop=document.createElement('style');
+  backdrop.textContent='#north-invite::backdrop{background:#06182c}';
+  card.append(backdrop,'北港纪元 · '+code,image,back);
+  document.body.append(card);
+  back.onclick=()=>card.close();card.onkeydown=e=>e.stopPropagation();
+  card.onclose=()=>{card.remove();if(roomCard===card)roomCard=null};
+  card.showModal()
  },
  async getShare(code,cb){
   if(location.protocol==='file:')return;
@@ -67,10 +86,11 @@ const kit={canvas,wx:false,preview,
    if(connection===wire)cb(info);
    return
   }
-  try{let r=await fetch('/invite/'+code);if(!r.ok)return;let {link,qr,lan}=await r.json();let a=new Image();a.onload=()=>cb({img:a,link,lan});a.src=qr}catch(_){}
+  try{let r=await fetch('./invite/'+code);if(!r.ok)return;let {link,qr,lan}=await r.json();let a=new Image();a.onload=()=>cb({img:a,link,lan});a.src=qr}catch(_){}
  },
  newtab(code){window.open(kit.link(code)+'&guest=1','_blank','noopener')},
  showLayout(zones,view){
+  if(roomCard?.open&&(game.view!=='room'||game.offline||game.wait?.seats?.every(Boolean)))roomCard.close();
   const box=document.getElementById('nav');let key=view+'|'+game.layout.w+'x'+game.layout.h+'+'+offsetY+'|'+zones.map(z=>z.id+z.label).join('|');
   const update=key===latest;
   const shaking=!!game.waveTransform;
@@ -130,6 +150,17 @@ const kit={canvas,wx:false,preview,
   canvas.addEventListener('pointerleave',()=>{a.hover=null});
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   window.addEventListener('resize',()=>{clearTimeout(reset);reset=setTimeout(()=>{a.resize();a.paint()},0)});
+  window.addEventListener('paste',e=>{
+   if(a.view!=='join'||a.overlay||a.pending||a.offline)return;
+   const raw=(e.clipboardData?.getData('text/plain')||'').trim().normalize('NFKC');
+   const value=raw.startsWith(kit.link(''))?raw.slice(kit.link('').length).split('&')[0]:raw.replace(/[\s-]/g,'');
+   if(/^\d{6}$/.test(value)){a.pin=value;a.dirty=true;e.preventDefault()}
+   else a.toast('请粘贴六位数字或本教室邀请链接')
+  });
+  if(!peer){
+   window.addEventListener('offline',()=>{if(a.learn.session&&!a.net.closed)a.net.hide()});
+   window.addEventListener('online',()=>a.net.show())
+  }
   window.addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey)return;unlock();if(a.key(e.key))e.preventDefault()});
   // requestAnimationFrame stops in background tabs. A short trip to a chat
   // app to share the invite should not consume the guest's protection time.
