@@ -40,5 +40,11 @@
     "folder": "v3.6.0",
     "commit": "089d073cf9fc9dc57b6882b49ab93b2d88b4361e",
     "sha256": "e1aa00d05a6f0eb5e2538d17dd3b2913466d8502f6182c55ccf79063b24d6fe4"
+  },
+  {
+    "version": "v3.7.0",
+    "folder": "v3.7.0",
+    "commit": "698aa7c5e6ba66d42c11113f90ee2c2ddc091880",
+    "sha256": "4fc39639e4fbd8e9b11f2a2df547ffadfeb285708599c45a6a482919caea0ea8"
   }
 ]
