@@ -14,13 +14,13 @@ const server=http.createServer((req,res)=>{
 });
 const pause=ms=>new Promise(done=>setTimeout(done,ms));
 async function run(b,url,size){
- const contexts=[],pages=[],errors=[],signals=[],prefix=size+'-';
+ const contexts=[],pages=[],errors=[],signals=[],relay=new Set(),prefix=size+'-';
  const log=(...v)=>console.log(mode,size,...v);
  const ctx=async()=>{
   const c=await b.newContext({hasTouch:true,isMobile:true,deviceScaleFactor:1,viewport:{width:1000,height:540}});
   contexts.push(c);
   await c.addInitScript(({flat,down})=>{
-   if(down)window.WebSocket=undefined;
+   if(down){window.WebSocket=undefined;window.fetch=undefined}
    if(flat){const ctx=HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext=function(type,...args){return type.includes('webgl')?null:ctx.call(this,type,...args)}
    }
@@ -39,6 +39,7 @@ async function run(b,url,size){
   const page=tab||await (separate&&pages.length?await ctx():c).newPage();
   const n=pages.length;
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('response',r=>{if(r.ok()&&r.url().endsWith('/v1/room'))relay.add(n)});
   page.on('websocket',ws=>{
    const tag={open:0,offers:0,answers:0,bad:0};signals.push(tag);
    ws.on('framereceived',m=>{
@@ -69,7 +70,7 @@ async function run(b,url,size){
  const all=fn=>Promise.all(pages.map(fn));
  try{
   const a=await open(url+'?players='+size,{width:1280,height:720});
-  await a.wait('host');assert.equal(signals.length,0);
+  await a.wait('host');assert.equal(signals.length,0);assert.equal(relay.size,0);
   assert((await a.zone('host').textContent()).includes(size===3?'三':'双'));
   await a.snap('select');await a.tap('host');await a.wait('newTab');
   const getCode=async()=>a.page.evaluate(()=>window.screenLabels.slice().reverse().find(v=>/^房间号\s+\d{6}$/.test(v))?.match(/\d{6}/)?.[0]);
@@ -89,8 +90,16 @@ async function run(b,url,size){
   }
   await all(s=>s.wait('challenge'));
   await all(s=>s.snap('battle'));
+  const issued=Date.now();
   await all((s,i)=>s.tap('port'+(size+i)));
-  await pause(550);
+  if(separate&&relay.size){
+   // Never treat an optimistic order as a confirmed departure. Observe the
+   // authoritative ship label after it returns through the host.
+   const samples=await all(async s=>{
+    await s.page.waitForFunction(()=>document.querySelector('[data-action=ship0]')?.textContent.includes('→'),null,{timeout:4500});
+    return Date.now()-issued
+   });log('confirmed orders in ms',samples)
+  }else await pause(550);
   for(const [i,s] of pages.entries()){
    const label=await s.zone('ship0').textContent();
    assert(label.includes('→'),[i,label].join(' '));
@@ -122,7 +131,9 @@ async function run(b,url,size){
   }
   await all(s=>s.wait('again'));await all(s=>s.snap('result'));
   assert.equal(signals.some(x=>x.bad>0),false);
-  if(separate)assert(signals.some(x=>x.offers>0)&&signals.some(x=>x.answers>0));
+  if(separate)assert(relay.size===size||signals.some(x=>x.offers>0)&&signals.some(x=>x.answers>0));
+  if(down)assert.equal(relay.size,0);
+  if(relay.size)log('room service seats',relay.size);
   assert.deepEqual(errors,[]);log('PASS all scoreboards',signals)
  }catch(e){
   console.error('failed',errors,signals);

@@ -202,7 +202,7 @@ function prepare(a){
   u.text('仅更改自己的题目',mid,bottom-141,18,C.soft);
   u.button('roomBack','返回房间',bx,bottom-90,bw,62,()=>a.leaveSettings(),{gold:true,sym:'check',size:21})
  }else if(join){
-  u.para(a.kit.peer?'进入后通过 PeerJS 配对，房主接收本局指令和答题选择。直连时会交换网络地址。':'选好科目后加入房间，所有人准备就能开局。',bx,bottom-191,bw,17,C.soft,26);
+  u.para(a.kit.peer?'同一 Wi-Fi 或不同网络都能玩。房主接收本局操作和答题选择，直连会交换网络地址。':'选好科目后加入房间，所有人准备就能开局。',bx,bottom-191,bw,17,C.soft,26);
   u.button('joinRoom','进入房间',bx,bottom-90,bw,62,()=>a.begin(),{gold:true,sym:'crew',size:21})
  }else{
   u.button('host','创建房间',bx,bottom-181,bw,62,()=>a.begin(),{gold:true,sym:'plus',size:21});
@@ -211,7 +211,7 @@ function prepare(a){
 }
 function join(a){
  background(a);const u=a.ui,{x,y,w,h,mid,bottom}=pane(a,535,558,'airship');
- u.text(a.kit.classroom?'输入或粘贴六位房间号':'输入六位房间号',mid,y+41,25,C.gold);u.roundBtn('back','back',x+37,y+40,20,()=>{a.view='prepare';a.pin=''},'返回');
+ u.text((a.kit.classroom||a.kit.peer)?'输入或粘贴六位房间号':'输入六位房间号',mid,y+41,25,C.gold);u.roundBtn('back','back',x+37,y+40,20,()=>{a.view='prepare';a.pin=''},'返回');
  for(let i=0;i<6;i++){
   let cx=mid+(i-2.5)*62;
   u.round(cx-26,y+76,52,57,6,'#071c31',a.pin.length===i?C.gold:'#4a798e',1.3);
@@ -265,7 +265,7 @@ function room(a){
  }else if(q){
   if(q.lan){
    u.round(rx-98,y+98,196,196,7,'#eff7fa');u.c.drawImage(q.img,rx-94,y+102,188,188);
-   if(a.kit.classroom&&a.kit.enlarge&&connected<count)
+   if((a.kit.classroom||a.kit.peer)&&a.kit.enlarge&&connected<count)
     u.hit('zoomInvite',rx-100,y+96,200,204,()=>a.kit.enlarge(a.room,q),'放大邀请码')
   }
   else{
@@ -274,8 +274,9 @@ function room(a){
    u.sprite('ships',4,rx+57,y+215,136,136,true)
   }
   u.text(q.peer?(q.local?'同浏览器约战':q.lan?'扫码加入房间':'发送房间号邀请'):q.lan?'同一局域网扫码加入':'本机多窗口体验',rx,y+314,17,C.gold);
-  u.text(q.peer?(q.local?'配对服务未连通 · 可开新窗口':'也可输入上方六位房间码'):q.lan?(connected<count&&a.kit.classroom?'点击二维码放大':'请连接同一个 Wi-Fi'):'手机请用局域网联机入口',rx,y+340,14.5,C.soft);
-  if(connected<count)u.button('newTab','新窗口加入',rx-108,y+366,216,43,()=>a.kit.newtab(a.room),{size:16})
+  u.text(q.peer?(q.local?a.kit.mini?'请点下方重试公网配对':'配对服务未连通 · 可开新窗口':'也可输入上方六位房间码'):q.lan?(connected<count&&a.kit.classroom?'点击二维码放大':'请连接同一个 Wi-Fi'):'手机请用局域网联机入口',rx,y+340,14.5,C.soft);
+  if(connected<count&&a.kit.mini&&q.lan)u.button('copyCode','复制房间号',rx-108,y+366,216,43,()=>a.kit.copy(a.room,ok=>a.toast(ok?'房间号已复制':'请直接告诉好友六位房间号')),{size:16});
+  else if(connected<count&&!a.kit.mini)u.button('newTab','新窗口加入',rx-108,y+366,216,43,()=>a.kit.newtab(a.room),{size:16})
  }else{
   u.icon(10,rx,y+197,153);u.text('分享邀请，或发送房间号',rx,y+317,17,C.gold);
  }

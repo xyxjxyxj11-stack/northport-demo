@@ -1,8 +1,10 @@
-# 北港纪元 3D · 3.6.0
+# 北港纪元 3D · 3.7.0
 
-[历代试玩](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [上一版 v3.5.0](https://xyxjxyxj11-stack.github.io/northport-demo/versions/v3.5.0/) · [部署与联机](DEPLOY.md)
+[历代试玩](https://xyxjxyxj11-stack.github.io/northport-demo/versions/) · [上一版 v3.6.0](https://xyxjxyxj11-stack.github.io/northport-demo/versions/v3.6.0/) · [部署与联机](DEPLOY.md)
 
 **[双人对决](https://xyxjxyxj11-stack.github.io/northport-demo/?players=2)　[三人混战](https://xyxjxyxj11-stack.github.io/northport-demo/?players=3)**
+
+**好友联机**　同一 Wi-Fi、不同 Wi-Fi 或手机流量都用六位码。小程序内可复制房间号，点二维码可放大。网页保留短时重连和原席位恢复，开局后按席位同步海图变化。
 
 **局域网**　使用[联机教室](classroom/README.md)投屏，或单独启动北港。手机上点房间二维码可以放大。开局后只同步有变化的数据，掉线时会重试，刷新原标签页可直接恢复席位。
 
@@ -16,7 +18,11 @@
 
 三人时，造浪可以单独指定仍在场的一方。炮击对两名对手都发出警报，游戏界面隐藏落点。先撤离的人转为观战，另外两人继续对抗。网页由房主运行，房主撤离后需留在观战页。
 
-网页通过 PeerJS 公共服务配对，设备直连，配对信息和设备网络地址会被处理。房主设备判定得分、操作和答题，适合熟人约战。不要把房间号发到公共群。网络拦截直连时，可使用同一浏览器的「新窗口加入」，或按 [部署说明](DEPLOY.md) 开启教室版。
+房主设备处理当前对战的计分、指令和答题选择。派船指令先标为待确认，收到房主回复再更新航线。
+
+房间使用临时凭证。通过 HTTPS 传输时，游戏在两台设备上用 Web Crypto 的 ECDH（P-256）和 AES-GCM 加密消息，服务器保存短期密文队列。能在同一网络直连时自动尝试 WebRTC。建房服务不可达时，支持直连的浏览器还会尝试 PeerJS 公共配对。服务端会处理网络地址，直连也会向对方交换连接信息。房间码只分享给熟人。房主请保持前台，切换网络后稍等片刻。
+
+[检查联机服务](https://al-study-rooms-xyxj.beautifullapis2.chatgpt.site/) · 自动更新入口需要能访问原来的 GitHub Pages 更新源和联机服务。网页嵌入微信时，优先在同一款游戏内使用六位码。扫码打开的是网页邀请。转发小程序卡片是否保留房间码，取决于外层页面的分享实现。
 
 ## 海战操作
 

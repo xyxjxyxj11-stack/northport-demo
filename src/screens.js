@@ -63,8 +63,8 @@ function friends(a){
  u.button('host',three?'创建三人房':'创建双人房',l,top+177,span,64,()=>{a.pop('');a.mode='friends';a.begin()},{gold:true,sym:'plus',size:22});
  u.button('join','输入六位房间码',l,top+254,span,56,()=>{a.overlay='';a.view='join';a.pin=''}, {size:19,sym:'crew'});
  if(peer){
-  u.text('建房或加入时通过 PeerJS 配对，设备直接通信。',cx,bottom-42,15,C.soft,'center',false,span);
-  u.text('仅邀请认识的好友。配对服务和对局设备可见网络地址。',cx,bottom-16,14,C.soft,'center',false,span)
+  u.text('同一 Wi-Fi 或不同网络都能玩，房主请保持前台。',cx,bottom-42,15,C.soft,'center',false,span);
+  u.text('房间消息加密转发，备用直连由 PeerJS 配对。',cx,bottom-16,14,C.soft,'center',false,span)
  }else u.text('加入后采用房主的模式 · 所有人准备后开局',cx,bottom-33,16,C.soft,'center',false,span)
 }
 function waveTarget(a){

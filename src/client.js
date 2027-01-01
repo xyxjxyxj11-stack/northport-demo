@@ -191,7 +191,7 @@ class Client{
   this.selected=-1;this.overlay='';this.view='battle';this.note=null;
   this.acc=0;this.last=Date.now();this.question=null;this.page=0;this.latest=this.sim.serial;this.finished=false;this.pendingAnswer=false;
   this.replay=[];this.indicators=[];this.dirty=true;this.snapOld=null;this.snapAt=Date.now();
-  this.aim=this.aimView=null;this.pendingCannon=0;this.pendingWave=0;this.waitSeaFrame=false;
+  this.aim=this.aimView=null;this.pendingCannon=0;this.pendingWave=0;this.waitSeaFrame=false;this.orders={};
   waveView.seed(this);cannonFx.seed(this);
   syncAudio(this,true);
   if(!this.sim.tick&&!this.sim.players[this.side].moves&&!this.sim.players.some(p=>p.waveId))this.kit.sfx('sail')
@@ -221,6 +221,7 @@ class Client{
   const resume=this.waitSeaFrame;
   this.waitSeaFrame=false;
   if(this.pendingWave&&m.ack>=this.pendingWave)this.pendingWave=0;
+  for(const [k,order] of Object.entries(this.orders||{}))if(resume||order.seq<=m.ack)delete this.orders[k];
   if(this.pendingCannon&&m.ack>=this.pendingCannon)this.pendingCannon=0;
   if(fresh)this.setup();
   else{
@@ -319,9 +320,14 @@ class Client{
   if(this.sim.players[i]?.out){this.toast('这座港口已经撤离');return}
   if(this.sim.quick&&i<this.sim.players.length&&i!==this.side){this.toast('争夺中间三座小岛就能赢');return}
   if(this.selected===-1&&i===this.side){if(this.sim.quick)this.toast('先选一艘船，再点主港让它返航');else this.pop('build');return}
-  const k=this.selected===-1?M.closest(this.sim,this.side,i):this.selected;
+  // A second tap may arrive before the remote host acknowledges the first.
+  // Keep pending orders separate from the authoritative simulation.
+  const pending=this.netPlay&&this.kit.peer&&this.side>0;
+  const fleet=pending?{...this.sim,ships:this.sim.ships.filter(s=>s.p!==this.side||!this.orders[s.k])}:this.sim;
+  const k=this.selected===-1?M.closest(fleet,this.side,i):this.selected;
   if(k<0){this.toast('暂无空闲舰队，先点下方队伍可手动改道');return}
-  this.cmd({kind:'move',k:this.selected,to:i});
+  if(!this.cmd({kind:'move',k:pending?k:this.selected,to:i}))return;
+  if(pending)this.orders[k]={to:i,seq:this.net.seq};
   if(!this.note){this.lens.lastPort=i;this.lens.lastShip=k;this.toast(M.FLEET[k]+'  →  '+M.nodes(this.sim)[i].name,'good',1.45)}
  }
  select(k){

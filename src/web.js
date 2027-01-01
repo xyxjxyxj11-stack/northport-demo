@@ -1,5 +1,6 @@
 'use strict';
 const {start}=require('./client');
+const {wechat,invitation,consume}=require('./room-link.cjs');
 const {audioKit}=require('./sea-audio');
 const lens=require('./lens');
 const canvas=document.querySelector('canvas');
@@ -10,6 +11,8 @@ let offsetY=0;
 const params=new URLSearchParams(location.search);
 const guest=params.get('guest')==='1';
 const http=/^https?:$/.test(location.protocol),peer=!!preview&&http;
+const sharedRoom=peer?invitation():'';
+if(peer)consume();
 const players=Number(params.get('players'));
 const localBase=http?new URL('./',location.href).href:'';
 let wire,roomCard;
@@ -40,9 +43,9 @@ const kit={canvas,wx:false,preview,
  save(key,obj){const storage=guest||key==='np.room.v2'?sessionStorage:localStorage;if(obj==null)storage.removeItem(key);else storage.setItem(key,JSON.stringify(obj))},
  raf:fn=>requestAnimationFrame(fn),
  ...audio,
- classroom:http&&!peer,peer,players:players===2||players===3?players:0,
+ classroom:http&&!peer,peer,mini:peer&&wechat(),players:players===2||players===3?players:0,
  endpoint:peer?'direct':http?localBase.replace(/^http/,'ws')+'match':'',
- join:http?params.get('join')||'':'',
+ join:http?sharedRoom||params.get('join')||'':'',
  retryPair(){wire?.retry?.()},
  socket(url,events,options){
   if(peer)return wire=require('./peer-room').connectRoom(events,options);
@@ -57,11 +60,13 @@ const kit={canvas,wx:false,preview,
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(()=>done(true),fallback);else fallback()
  },
  enlarge(code,info){
-  if(roomCard||!info.lan||!info.img.src)return;
+  if(roomCard||!info.lan)return;
+  const src=info.img.src||info.img.toDataURL?.();if(!src)return;
   const card=roomCard=document.createElement('dialog');
   card.id='north-invite';card.setAttribute('aria-label','北港纪元邀请');
   card.style.cssText='box-sizing:border-box;touch-action:auto;text-align:center;margin:auto;padding:clamp(12px,3vh,24px);border-radius:21px;border:2px solid #d9b16b;max-width:94vw;max-height:96vh;max-height:96dvh;background:#0b2c48;color:#fff1bf;font:600 17px/1.5 system-ui';
-  const image=info.img.cloneNode(),back=document.createElement('button');
+  const image=new Image(),back=document.createElement('button');
+  image.src=src;
   image.alt='加入房间二维码';
   image.style.cssText='display:block;position:static;margin:8px auto;width:min(78vw,54vh,380px);background:white;border-radius:10px;border:8px solid white';
   back.textContent='返回房间';
@@ -155,7 +160,7 @@ const kit={canvas,wx:false,preview,
    const raw=(e.clipboardData?.getData('text/plain')||'').trim().normalize('NFKC');
    const value=raw.startsWith(kit.link(''))?raw.slice(kit.link('').length).split('&')[0]:raw.replace(/[\s-]/g,'');
    if(/^\d{6}$/.test(value)){a.pin=value;a.dirty=true;e.preventDefault()}
-   else a.toast('请粘贴六位数字或本教室邀请链接')
+   else a.toast('请粘贴六位数字或本游戏邀请链接')
   });
   if(!peer){
    window.addEventListener('offline',()=>{if(a.learn.session&&!a.net.closed)a.net.hide()});

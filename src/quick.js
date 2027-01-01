@@ -102,7 +102,8 @@ function fleetCard(a,k,x,y,w,h,scale){
   u.text('造船 '+Math.ceil(m.build.left)+' 秒',x+w/2,y+47,16.4*scale,C.gold);
   u.bar(x+12,y+h-15,w-24,7,1-m.build.left/m.build.full,C.gold);return
  }
- const label=shipLabel(g,ship);
+ const order=a.orders?.[k];
+ const label=order?'派往'+M.nodes(g)[order.to].name+'…':shipLabel(g,ship);
  u.shape(x,y,w,h,10,u.color(y,h,on?'#346775':'#1b4b64','#07233b'),hot?C.gold:'#79a7b9',on?3:1.2);
  if(on){
   u.shape(x+4,y+4,w-8,h-8,7,null,'rgba(255,216,135,.45)');

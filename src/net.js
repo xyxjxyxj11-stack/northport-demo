@@ -71,6 +71,7 @@ class Link{
       }
       // A delayed denial for one action must not release a later request.
       if(m.seq==null||m.seq===this.pending){this.pending=null;a.pendingAnswer=false}
+      for(const [k,order] of Object.entries(a.orders||{}))if(order.seq===m.seq)delete a.orders[k];
       if(m.seq==null||m.seq===a.pendingWave)a.pendingWave=0;
       if(m.seq==null||m.seq===a.pendingCannon)a.pendingCannon=0;
       a.toast(m.msg||'未能执行指令')
@@ -91,7 +92,7 @@ class Link{
   if(this.closed||this.a.hidden)return;
   if(this.next){if(now>=this.next)this.connect();return}
   if(this.a.kit.peer&&!this.connected){if(now-this.received>30000)this.lost();return}
-  if(now-this.received>6500){this.lost();return}
+  if(now-this.received>(this.a.kit.peer?17500:6500)){this.lost();return}
   if(this.connected&&now-this.ping>1400){this.send({type:'ping'});this.ping=now}
  }
  hide(){if(!this.closed&&this.lost)this.lost()}
